@@ -1,16 +1,18 @@
+from uuid import UUID
+import traceback
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
-
-from app.services.data_ingestion import load_csv
+from fastapi import Depends, FastAPI, UploadFile, File, HTTPException
+from sqlalchemy.orm import Session
 from app.services.data_profiler import profile_dataset
-
-from fastapi import FastAPI, UploadFile, File, HTTPException
-
+from app.dependencies import get_db
 from app.services.data_ingestion import load_csv
-from app.services.data_profiler import profile_dataset
-from app.services.dataset_service import store_dataset
+from app.services.dataset_service import (
+    store_dataset,
+    fetch_dataset,
+    preview_dataset
+)
+
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
-
 
 app = FastAPI(
     title="DataPilot",
@@ -82,9 +84,69 @@ async def upload_dataset(
             status_code=400,
             detail=str(e)
         )
-
     except Exception:
         raise HTTPException(
-            status_code=500,
-            detail="An internal error occurred while processing the dataset"
+        status_code=500,
+        detail="An internal error occurred while processing the dataset"
         )
+
+@app.get("/datasets/{dataset_id}")
+def retrieve_dataset(
+    dataset_id: UUID,
+    db: Session = Depends(get_db)
+):
+    dataset = fetch_dataset(
+        db=db,
+        dataset_id=dataset_id
+    )
+
+    if dataset is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found"
+        )
+
+    return {
+        "dataset_id": str(dataset.dataset_id),
+        "filename": dataset.filename,
+        "table_name": dataset.table_name,
+        "row_count": dataset.row_count,
+        "column_count": dataset.column_count,
+        "profile": dataset.profile,
+        "created_at": dataset.created_at
+    }
+
+
+@app.get("/datasets/{dataset_id}/preview")
+def get_dataset_preview(
+    dataset_id: UUID,
+    limit: int = 10,
+    offset: int = 0,
+    db: Session = Depends(get_db)
+):
+    if limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 100"
+        )
+
+    if offset < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Offset cannot be negative"
+        )
+
+    result = preview_dataset(
+        db=db,
+        dataset_id=dataset_id,
+        limit=limit,
+        offset=offset
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found"
+        )
+
+    return result

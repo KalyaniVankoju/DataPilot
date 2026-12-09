@@ -1,11 +1,11 @@
 
-from uuid import UUID
 from uuid import UUID, uuid4
 
-from backend.app.database import engine
 import pandas as pd
+from sqlalchemy import MetaData, Table, select
 from sqlalchemy.orm import Session
 
+from backend.app.database import engine
 from backend.app.models import Dataset
 from backend.app.repositories.dataset_repository import (
     create_dataset,
@@ -56,15 +56,29 @@ def store_dataset(
     profile: dict
 ) -> dict:
 
-    # 1. Generate a unique dataset ID and database table name
+    # 1. Prevent collision with our internal column
+    if "__datapilot_row_id" in df.columns:
+        raise ValueError(
+            "Dataset contains a reserved column name"
+        )
+
+    # 2. Generate a unique dataset ID and table name
     dataset_id = uuid4()
     table_name = f"dataset_{dataset_id.hex}"
 
-    # 2. Store actual data and metadata in one transaction
+    # 3. Create a copy and add an internal row identifier
+    stored_df = df.copy()
+
+    stored_df.insert(
+        0,
+        "__datapilot_row_id",
+        range(1, len(stored_df) + 1)
+    )
+
+    # 4. Store data and metadata in one transaction
     with engine.begin() as connection:
 
-        # Save DataFrame as a PostgreSQL table
-        df.to_sql(
+        stored_df.to_sql(
             name=table_name,
             con=connection,
             schema="public",
@@ -73,7 +87,6 @@ def store_dataset(
             chunksize=1000
         )
 
-        # Save metadata in the datasets table
         connection.execute(
             Dataset.__table__.insert().values(
                 dataset_id=dataset_id,
@@ -85,10 +98,72 @@ def store_dataset(
             )
         )
 
-    # 3. Return dataset information after successful commit
+    # 5. Return dataset information
     return {
         "dataset_id": str(dataset_id),
         "table_name": table_name,
         "row_count": len(df),
         "column_count": len(df.columns)
+    }
+
+
+def preview_dataset(
+    db: Session,
+    dataset_id: UUID,
+    limit: int = 10,
+    offset: int = 0
+) -> dict | None:
+
+    # 1. Find dataset metadata
+    dataset = fetch_dataset(db, dataset_id)
+
+    if dataset is None:
+        return None
+
+    # 2. Reflect the dynamically created PostgreSQL table
+    metadata = MetaData()
+
+    table = Table(
+        dataset.table_name,
+        metadata,
+        schema="public",
+        autoload_with=engine
+    )
+
+    # 3. Exclude internal columns from the preview
+    visible_columns = [
+        column for column in table.c
+        if column.name != "__datapilot_row_id"
+    ]
+
+    # 4. Select only user-visible columns
+    query = select(*visible_columns)
+
+    # 5. Preserve original row order for new datasets
+    if "__datapilot_row_id" in table.c:
+        query = query.order_by(
+            table.c["__datapilot_row_id"]
+        )
+
+    # 6. Apply pagination
+    query = query.limit(limit).offset(offset)
+
+    # 7. Execute query
+    with engine.connect() as connection:
+        result = connection.execute(query)
+
+        rows = [
+            dict(row._mapping)
+            for row in result
+        ]
+
+    # 8. Return preview without internal identifiers
+    return {
+        "dataset_id": str(dataset.dataset_id),
+        "columns": [
+            column.name for column in visible_columns
+        ],
+        "limit": limit,
+        "offset": offset,
+        "rows": rows
     }
