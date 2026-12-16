@@ -3,7 +3,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from backend.app.models import Dataset
+from app.models import Dataset
 
 
 def create_dataset(
@@ -41,9 +41,9 @@ import pandas as pd
 from sqlalchemy import MetaData, Table, select
 from sqlalchemy.orm import Session
 
-from backend.app.database import engine
-from backend.app.models import Dataset
-from backend.app.repositories.dataset_repository import (
+from app.database import engine
+from app.models import Dataset
+from app.repositories.dataset_repository import (
     create_dataset,
     get_dataset
 )
