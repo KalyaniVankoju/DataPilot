@@ -9,9 +9,9 @@ from backend.app.database import engine
 from backend.app.models import Dataset
 from backend.app.repositories.dataset_repository import (
     create_dataset,
-    get_dataset
+    get_dataset,
+    list_datasets
 )
-
 
 def save_dataset_metadata(
     db: Session,
@@ -49,6 +49,18 @@ def fetch_dataset(
 
     return get_dataset(db, dataset_id)
 
+
+def fetch_datasets(
+    db: Session,
+    limit: int = 10,
+    offset: int = 0
+) -> list[Dataset]:
+
+    return list_datasets(
+        db=db,
+        limit=limit,
+        offset=offset
+    )
 
 def store_dataset(
     filename: str,
