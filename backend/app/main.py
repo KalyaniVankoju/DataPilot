@@ -12,7 +12,14 @@ from app.services.dataset_service import (
     preview_dataset,
     remove_dataset
 )
+import logging
 
+from pydantic import BaseModel, Field
+
+from app.services.schema_context import build_schema_context
+from app.services.gemini_service import generate_sql
+from app.services.sql_validator import validate_sql
+from app.services.query_executor import execute_read_only_query
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
 
 app = FastAPI(
@@ -20,7 +27,8 @@ app = FastAPI(
     description="Autonomous AI Data Analyst",
     version="1.0.0"
 )
-
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
 
 @app.get("/")
 def home():
@@ -198,4 +206,80 @@ def delete_dataset_endpoint(
     return {
         "message": "Dataset deleted successfully",
         "dataset_id": str(dataset_id)
+    }
+
+@app.post("/datasets/{dataset_id}/ask")
+def ask_dataset(
+    dataset_id: UUID,
+    request: AskRequest,
+    db: Session = Depends(get_db)
+):
+    dataset = fetch_dataset(
+        db=db,
+        dataset_id=dataset_id
+    )
+
+    if dataset is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found"
+        )
+
+    # 1. Build context from the actual database schema.
+    try:
+        schema_context = build_schema_context(dataset)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        )
+
+    # 2. Ask Gemini to generate SQL.
+    try:
+        generated = generate_sql(
+            question=request.question,
+            schema_context=schema_context
+        )
+    except Exception:
+        logging.exception("Gemini SQL generation failed")
+        raise HTTPException(
+            status_code=502,
+            detail="AI SQL generation failed"
+        )
+
+    # 3. Validate the generated SQL.
+    allowed_columns = {
+        column["name"]
+        for column in schema_context["columns"]
+    }
+
+    try:
+        safe_sql = validate_sql(
+            sql=generated.sql,
+            expected_table=dataset.table_name,
+            allowed_columns=allowed_columns
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Generated SQL failed validation: {exc}"
+        )
+
+    # 4. Execute only the validated SQL.
+    try:
+        results = execute_read_only_query(safe_sql)
+    except Exception:
+        logging.exception("Dataset query execution failed")
+        raise HTTPException(
+            status_code=422,
+            detail="The generated SQL could not be executed"
+        )
+
+    # 5. Return the SQL and actual database results.
+    return {
+        "dataset_id": str(dataset.dataset_id),
+        "question": request.question,
+        "generated_sql": safe_sql,
+        "sql_explanation": generated.explanation,
+        "results": results
     }

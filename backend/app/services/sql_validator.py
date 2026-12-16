@@ -1,0 +1,141 @@
+
+import re
+
+import sqlglot
+from sqlglot import exp
+
+
+DATASET_TABLE_PATTERN = re.compile(r"^dataset_[0-9a-f]{32}$")
+
+MAX_ROWS = 500
+
+BLOCKED_FUNCTIONS = {
+    "PG_SLEEP",
+    "PG_READ_FILE",
+    "PG_READ_BINARY_FILE",
+    "PG_LS_DIR",
+    "PG_STAT_FILE",
+    "PG_ADVISORY_LOCK",
+    "PG_TRY_ADVISORY_LOCK",
+    "NEXTVAL",
+    "SETVAL",
+    "LO_IMPORT",
+    "LO_EXPORT",
+    "DBLINK",
+}
+
+
+def validate_sql(
+    sql: str,
+    expected_table: str,
+    allowed_columns: set[str]
+) -> str:
+
+    if not DATASET_TABLE_PATTERN.fullmatch(expected_table):
+        raise ValueError("Invalid dataset table name")
+
+    if not sql or not sql.strip():
+        raise ValueError("SQL query is empty")
+
+    try:
+        statements = sqlglot.parse(sql, read="postgres")
+    except sqlglot.errors.ParseError as exc:
+        raise ValueError("Generated SQL could not be parsed") from exc
+
+    if len(statements) != 1 or statements[0] is None:
+        raise ValueError("Only one SQL statement is allowed")
+
+    query = statements[0]
+
+    if not isinstance(query, exp.Select):
+        raise ValueError("Only SELECT queries are permitted")
+
+    if query.args.get("with") is not None:
+        raise ValueError("CTEs are not supported yet")
+
+    if query.args.get("into") is not None:
+        raise ValueError("SELECT INTO is not permitted")
+
+    if query.args.get("locks"):
+        raise ValueError("Locking queries are not permitted")
+
+    # Validate referenced tables.
+    tables = list(query.find_all(exp.Table))
+
+    if not tables:
+        raise ValueError("Query must reference the dataset table")
+
+    for table in tables:
+        if (
+            table.name != expected_table
+            or (table.db and table.db.lower() != "public")
+            or table.catalog
+        ):
+            raise ValueError("Query references an unauthorized table")
+
+    # Collect aliases defined in the SELECT projection.
+    select_aliases = {
+        projection.alias
+        for projection in query.expressions
+        if isinstance(projection, exp.Alias)
+    }
+
+    # Validate referenced columns.
+    for column in query.find_all(exp.Column):
+
+        if column.name == "*":
+            continue
+
+        # Allow aliases only in ORDER BY and GROUP BY.
+        is_alias_reference = (
+            column.name in select_aliases
+            and column.find_ancestor(exp.Order, exp.Group) is not None
+        )
+
+        if is_alias_reference:
+            continue
+
+        if column.name not in allowed_columns:
+            raise ValueError(
+                f"Unknown or unauthorized column: {column.name}"
+            )
+
+        if column.table and column.table not in {
+            table.alias_or_name for table in tables
+        }:
+            raise ValueError("Unauthorized table alias")
+
+    # Reject blocked functions.
+    for function in query.find_all(exp.Func):
+        function_name = function.sql_name().upper()
+
+        if function_name in BLOCKED_FUNCTIONS:
+            raise ValueError(
+                f"Function {function_name} is not permitted"
+            )
+
+    # Enforce maximum result size.
+    limit_node = query.args.get("limit")
+
+    if limit_node is not None:
+        limit_expression = limit_node.expression
+
+        if not isinstance(limit_expression, exp.Literal):
+            raise ValueError("LIMIT must be a numeric constant")
+
+        if not limit_expression.is_number:
+            raise ValueError("LIMIT must be numeric")
+
+        requested_limit = int(limit_expression.this)
+
+        if requested_limit < 1:
+            raise ValueError("LIMIT must be positive")
+
+        row_limit = min(requested_limit, MAX_ROWS)
+
+    else:
+        row_limit = MAX_ROWS
+
+    query.limit(row_limit)
+
+    return query.sql(dialect="postgres")
