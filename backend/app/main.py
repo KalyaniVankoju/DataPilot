@@ -9,7 +9,8 @@ from app.services.dataset_service import (
     store_dataset,
     fetch_dataset,
     fetch_datasets,
-    preview_dataset
+    preview_dataset,
+    remove_dataset
 )
 
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
@@ -177,3 +178,24 @@ def get_dataset_preview(
         )
 
     return result
+
+@app.delete("/datasets/{dataset_id}")
+def delete_dataset_endpoint(
+    dataset_id: UUID,
+    db: Session = Depends(get_db)
+):
+    deleted = remove_dataset(
+        db=db,
+        dataset_id=dataset_id
+    )
+
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found"
+        )
+
+    return {
+        "message": "Dataset deleted successfully",
+        "dataset_id": str(dataset_id)
+    }
