@@ -4,7 +4,7 @@ import re
 
 import numpy as np
 import pandas as pd
-
+from app.services.schema_analyzer import analyze_relationships
 
 IDENTIFIER_PATTERN = re.compile(
     r"(^id$|_id$|^id_|identifier|customer.?number|account.?number)",
@@ -200,7 +200,9 @@ def profile_dataset(df: pd.DataFrame):
                     item["semantic_type"] == "text"
                     for item in columns.values()
                 )
-            }
+            },
+            
+            "relationships": analyze_relationships(df),
         }
     }
 
