@@ -1,7 +1,6 @@
 from uuid import UUID
-import traceback
 
-from fastapi import Depends, FastAPI, UploadFile, File, HTTPException
+from fastapi import Depends, FastAPI, UploadFile, File, HTTPException,Query
 from sqlalchemy.orm import Session
 from app.services.data_profiler import profile_dataset
 from app.dependencies import get_db
@@ -9,6 +8,7 @@ from app.services.data_ingestion import load_csv
 from app.services.dataset_service import (
     store_dataset,
     fetch_dataset,
+    fetch_datasets,
     preview_dataset
 )
 
@@ -89,6 +89,33 @@ async def upload_dataset(
         status_code=500,
         detail="An internal error occurred while processing the dataset"
         )
+
+@app.get("/datasets")
+def get_datasets(
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db)
+):
+    datasets = fetch_datasets(
+        db=db,
+        limit=limit,
+        offset=offset
+    )
+
+    return {
+        "limit": limit,
+        "offset": offset,
+        "datasets": [
+            {
+                "dataset_id": str(dataset.dataset_id),
+                "filename": dataset.filename,
+                "row_count": dataset.row_count,
+                "column_count": dataset.column_count,
+                "created_at": dataset.created_at
+            }
+            for dataset in datasets
+        ]
+    }
 
 @app.get("/datasets/{dataset_id}")
 def retrieve_dataset(
