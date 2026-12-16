@@ -217,3 +217,10 @@ def preview_dataset(
         "offset": offset,
         "rows": rows
     }
+
+def delete_dataset(
+    db: Session,
+    dataset: Dataset
+) -> None:
+
+    db.delete(dataset)
