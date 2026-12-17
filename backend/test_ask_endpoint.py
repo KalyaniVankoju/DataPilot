@@ -88,3 +88,171 @@ def test_ask_endpoint_gemini_errors(
 
     assert response.status_code == status_code
     assert response.json()["detail"] == message
+
+def test_ask_endpoint_successful_sql_correction(client, monkeypatch):
+    dataset = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        table_name=f"dataset_{DATASET_ID.hex}"
+    )
+
+    schema = {
+        "table": dataset.table_name,
+        "columns": [
+            {"name": "value", "data_type": "integer"}
+        ]
+    }
+
+    monkeypatch.setattr(
+        main_module, "fetch_dataset",
+        lambda db, dataset_id: dataset
+    )
+    monkeypatch.setattr(
+        main_module, "build_schema_context",
+        lambda dataset: schema
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "generate_sql",
+        lambda question, schema_context: SimpleNamespace(
+            sql=f"SELECT wrong_column FROM {dataset.table_name}",
+            explanation="Initial query"
+        )
+    )
+
+    correction_calls = []
+
+    def mock_correct_sql(**kwargs):
+        correction_calls.append(kwargs)
+        return SimpleNamespace(
+            sql=f"SELECT value FROM {dataset.table_name}",
+            explanation="Corrected query"
+        )
+
+    monkeypatch.setattr(
+        main_module, "correct_sql", mock_correct_sql
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "execute_read_only_query",
+        lambda sql: {
+            "columns": ["value"],
+            "rows": [{"value": 10}],
+            "row_count": 1
+        }
+    )
+
+    response = client.post(
+        f"/datasets/{DATASET_ID}/ask",
+        json={"question": "Show the values"}
+    )
+
+    assert response.status_code == 200
+    assert len(correction_calls) == 1
+    assert response.json()["sql_explanation"] == "Corrected query"
+    assert response.json()["results"]["rows"] == [{"value": 10}]
+
+def test_ask_endpoint_rejects_invalid_corrected_sql(client, monkeypatch):
+    dataset = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        table_name=f"dataset_{DATASET_ID.hex}"
+    )
+
+    schema = {
+        "table": dataset.table_name,
+        "columns": [
+            {"name": "value", "data_type": "integer"}
+        ]
+    }
+
+    monkeypatch.setattr(
+        main_module, "fetch_dataset",
+        lambda db, dataset_id: dataset
+    )
+    monkeypatch.setattr(
+        main_module, "build_schema_context",
+        lambda dataset: schema
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "generate_sql",
+        lambda question, schema_context: SimpleNamespace(
+            sql=f"SELECT wrong_column FROM {dataset.table_name}",
+            explanation="Initial query"
+        )
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "correct_sql",
+        lambda **kwargs: SimpleNamespace(
+            sql=f"SELECT another_wrong_column FROM {dataset.table_name}",
+            explanation="Correction"
+        )
+    )
+
+    execution_calls = []
+
+    monkeypatch.setattr(
+        main_module,
+        "execute_read_only_query",
+        lambda sql: execution_calls.append(sql)
+    )
+
+    response = client.post(
+        f"/datasets/{DATASET_ID}/ask",
+        json={"question": "Show the values"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "The corrected SQL failed validation"
+    assert execution_calls == []
+
+def test_ask_endpoint_does_not_correct_unauthorized_table(client, monkeypatch):
+    dataset = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        table_name=f"dataset_{DATASET_ID.hex}"
+    )
+
+    schema = {
+        "table": dataset.table_name,
+        "columns": [
+            {"name": "value", "data_type": "integer"}
+        ]
+    }
+
+    monkeypatch.setattr(
+        main_module, "fetch_dataset",
+        lambda db, dataset_id: dataset
+    )
+    monkeypatch.setattr(
+        main_module, "build_schema_context",
+        lambda dataset: schema
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "generate_sql",
+        lambda question, schema_context: SimpleNamespace(
+            sql="SELECT value FROM unauthorized_table",
+            explanation="Unauthorized query"
+        )
+    )
+
+    correction_calls = []
+
+    monkeypatch.setattr(
+        main_module,
+        "correct_sql",
+        lambda **kwargs: correction_calls.append(kwargs)
+    )
+
+    response = client.post(
+        f"/datasets/{DATASET_ID}/ask",
+        json={"question": "Show the values"}
+    )
+
+    assert response.status_code == 422
+    assert correction_calls == []

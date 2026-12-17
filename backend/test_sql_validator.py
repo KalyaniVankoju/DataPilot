@@ -164,3 +164,89 @@ def test_unauthorized_column_alias_rejected():
 
     with pytest.raises(ValueError, match="Unknown"):
         validate_sql(sql, TABLE, COLUMNS)
+
+def test_nested_query_with_unauthorized_table_rejected():
+    sql = (
+        f"SELECT name FROM {TABLE} "
+        "WHERE age IN (SELECT age FROM users)"
+    )
+
+    with pytest.raises(ValueError, match="unauthorized table"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_nested_query_with_unknown_column_rejected():
+    sql = (
+        f"SELECT name FROM {TABLE} "
+        "WHERE age IN (SELECT password FROM "
+        f"{TABLE})"
+    )
+
+    with pytest.raises(ValueError, match="Unknown"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_nested_query_with_blocked_function_rejected():
+    sql = (
+        f"SELECT name FROM {TABLE} "
+        "WHERE age = (SELECT PG_SLEEP(5))"
+    )
+
+    with pytest.raises(ValueError, match="not permitted"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_qualified_star_with_unauthorized_alias_rejected():
+    sql = f"SELECT x.* FROM {TABLE} AS d"
+
+    with pytest.raises(ValueError, match="Unauthorized table alias"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_nested_query_with_valid_table_rejected_or_supported():
+    sql = (
+        f"SELECT name FROM {TABLE} "
+        f"WHERE age IN (SELECT age FROM {TABLE})"
+    )
+
+    result = validate_sql(sql, TABLE, COLUMNS)
+
+    assert "SELECT" in result.upper()
+    assert "LIMIT 500" in result.upper()
+
+def test_decimal_limit_rejected():
+    sql = f"SELECT name FROM {TABLE} LIMIT 10.5"
+
+    with pytest.raises(ValueError):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_negative_limit_rejected():
+    sql = f"SELECT name FROM {TABLE} LIMIT -5"
+
+    with pytest.raises(ValueError):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_limit_expression_rejected():
+    sql = f"SELECT name FROM {TABLE} LIMIT 10 + 5"
+
+    with pytest.raises(ValueError, match="numeric constant"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_limit_with_offset():
+    sql = f"SELECT name FROM {TABLE} LIMIT 100 OFFSET 20"
+
+    result = validate_sql(sql, TABLE, COLUMNS)
+
+    assert "LIMIT 100" in result.upper()
+    assert "OFFSET 20" in result.upper()
+
+
+def test_very_large_limit_capped():
+    sql = f"SELECT name FROM {TABLE} LIMIT 999999999"
+
+    result = validate_sql(sql, TABLE, COLUMNS)
+
+    assert "LIMIT 500" in result.upper()

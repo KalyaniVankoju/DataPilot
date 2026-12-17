@@ -8,7 +8,8 @@ from sqlglot import exp
 DATASET_TABLE_PATTERN = re.compile(r"^dataset_[0-9a-f]{32}$")
 
 MAX_ROWS = 500
-
+class SQLCorrectionError(ValueError):
+    """A SQL validation error that may be corrected by the AI."""
 BLOCKED_FUNCTIONS = {
     "PG_SLEEP",
     "PG_READ_FILE",
@@ -40,8 +41,9 @@ def validate_sql(
     try:
         statements = sqlglot.parse(sql, read="postgres")
     except sqlglot.errors.ParseError as exc:
-        raise ValueError("Generated SQL could not be parsed") from exc
-
+        raise SQLCorrectionError(
+        "Generated SQL could not be parsed"
+    ) from exc
     if len(statements) != 1 or statements[0] is None:
         raise ValueError("Only one SQL statement is allowed")
 
@@ -83,7 +85,13 @@ def validate_sql(
     # Validate referenced columns.
     for column in query.find_all(exp.Column):
 
+        # Validate qualified wildcard references such as d.*
         if column.name == "*":
+            if column.table and column.table not in {
+                table.alias_or_name for table in tables
+            }:
+                raise ValueError("Unauthorized table alias")
+
             continue
 
         # Allow aliases only in ORDER BY and GROUP BY.
@@ -96,7 +104,7 @@ def validate_sql(
             continue
 
         if column.name not in allowed_columns:
-            raise ValueError(
+            raise SQLCorrectionError(
                 f"Unknown or unauthorized column: {column.name}"
             )
 
@@ -104,6 +112,7 @@ def validate_sql(
             table.alias_or_name for table in tables
         }:
             raise ValueError("Unauthorized table alias")
+
 
     # Reject blocked functions.
     for function in query.find_all(exp.Func):
