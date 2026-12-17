@@ -27,6 +27,7 @@ from app.services.schema_context import build_schema_context
 from app.services.gemini_service import (
     generate_sql,
     correct_sql,
+    interpret_results,
     GeminiServiceError
 )
 from app.services.sql_validator import (
@@ -402,7 +403,34 @@ def ask_dataset(
             detail="The generated SQL could not be executed"
         )
 
-    # 11. Return SQL and actual database results.
+    # 11. Interpret the actual SQL results using Gemini.
+    interpretation = None
+    interpretation_error = None
+
+    try:
+        interpretation = interpret_results(
+            question=request.question,
+            sql_explanation=generated.explanation,
+            results=results
+        )
+
+    except GeminiServiceError as exc:
+        logging.warning(
+            "Gemini result interpretation failed: HTTP %s - %s",
+            exc.status_code,
+            exc.message
+        )
+        interpretation_error = exc.message
+
+    except Exception:
+        logging.exception(
+            "Unexpected result interpretation failure"
+        )
+        interpretation_error = (
+            "An unexpected error occurred during result interpretation"
+        )
+
+    # 12. Return interpretation and actual SQL results.
     return {
         "dataset_id": str(dataset.dataset_id),
         "question": request.question,
@@ -410,5 +438,17 @@ def ask_dataset(
         "reason": None,
         "generated_sql": safe_sql,
         "sql_explanation": generated.explanation,
+        "answer": (
+            interpretation.answer
+            if interpretation else None
+        ),
+        "key_insights": (
+            interpretation.key_insights
+            if interpretation else []
+        ),
+        "interpretation_status": (
+            "completed" if interpretation else "failed"
+        ),
+        "interpretation_error": interpretation_error,
         "results": results
     }
