@@ -111,7 +111,7 @@ DATASET SCHEMA:
 USER QUESTION:
 {question}
 """
-
+    
     for attempt in range(MAX_ATTEMPTS):
         try:
             response = client.models.generate_content(
@@ -135,41 +135,25 @@ USER QUESTION:
             status = getattr(exc, "code", None)
 
             if status not in RETRYABLE_STATUS_CODES:
-                raise RuntimeError(
-                    f"Gemini server error ({status}): "
-                    f"{getattr(exc, 'message', str(exc))}"
+                raise GeminiServiceError(
+                    status_code=502,
+                    message="Gemini API server error."
                 ) from exc
-
-            if attempt == MAX_ATTEMPTS - 1:
-                raise RuntimeError(
-                    f"Gemini is temporarily unavailable "
-                    f"(HTTP {status}). Please try again later."
-                ) from exc
-
-            print(
-                f"Gemini returned HTTP {status}. "
-                f"Retrying in {RETRY_DELAY} seconds..."
-            )
-
-            time.sleep(RETRY_DELAY)
-
-       
-        except ServerError as exc:
-            status = getattr(exc, "code", 503)
-            message = (
-                "Gemini is temporarily unavailable. Please try again later."
-            )
 
             if attempt == MAX_ATTEMPTS - 1:
                 raise GeminiServiceError(
-                    status_code=status if status in RETRYABLE_STATUS_CODES else 503,
-                    message=message
+                    status_code=503,
+                    message=(
+                        f"Gemini is temporarily unavailable "
+                        f"(HTTP {status}). Please try again later."
+                    )
                 ) from exc
 
             print(
                 f"Gemini returned HTTP {status}. "
                 f"Retrying in {RETRY_DELAY} seconds..."
             )
+
             time.sleep(RETRY_DELAY)
 
         except APIError as exc:
@@ -189,4 +173,97 @@ USER QUESTION:
                 message="Gemini API request failed."
             ) from exc
 
-    raise RuntimeError("Gemini SQL generation failed")
+def correct_sql(
+    question: str,
+    schema_context: dict,
+    previous_sql: str,
+    validation_error: str
+) -> SQLGeneration:
+    """Ask Gemini for one corrected SQL query."""
+
+    client = get_client()
+
+    compact_schema = {
+        "table": schema_context["table"],
+        "columns": [
+            {
+                "name": column["name"],
+                "data_type": column["data_type"],
+                "semantic_type": column.get(
+                    "semantic_type", "unknown"
+                )
+            }
+            for column in schema_context["columns"]
+        ]
+    }
+
+    prompt = f"""
+You are correcting a PostgreSQL query for DataPilot.
+
+The previous SQL query failed validation.
+
+Generate a corrected query that answers the original question.
+
+STRICT RULES:
+1. Generate exactly one SELECT statement.
+2. Use only the supplied dataset table.
+3. Use only columns in the supplied schema.
+4. Never access system tables or external databases.
+5. Never use __datapilot_row_id.
+6. Do not use dangerous or modifying functions.
+7. Use PostgreSQL syntax.
+8. Do not use Markdown code fences.
+9. If the question cannot be answered using the schema,
+   explain the limitation.
+
+DATASET SCHEMA:
+{json.dumps(compact_schema)}
+
+ORIGINAL QUESTION:
+{question}
+
+PREVIOUS SQL:
+{previous_sql}
+
+VALIDATION ERROR:
+{validation_error}
+"""
+
+    try:
+        response = client.models.generate_content(
+            model=MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=SQLGeneration,
+                temperature=0
+            )
+        )
+
+        if response.parsed is None:
+            raise GeminiServiceError(
+                status_code=502,
+                message="Gemini did not return valid corrected SQL."
+            )
+
+        return response.parsed
+
+    except ServerError as exc:
+        raise GeminiServiceError(
+            status_code=503,
+            message="Gemini is temporarily unavailable."
+        ) from exc
+
+    except APIError as exc:
+        status = getattr(exc, "code", None)
+
+        if status == 429:
+            raise GeminiServiceError(
+                status_code=429,
+                message="Gemini API quota exceeded."
+            ) from exc
+
+        raise GeminiServiceError(
+            status_code=502,
+            message="Gemini SQL correction failed."
+        ) from exc

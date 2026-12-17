@@ -19,9 +19,13 @@ from pydantic import BaseModel, Field
 from app.services.schema_context import build_schema_context
 from app.services.gemini_service import (
     generate_sql,
+    correct_sql,
     GeminiServiceError
 )
-from app.services.sql_validator import validate_sql
+from app.services.sql_validator import (
+    validate_sql,
+    SQLCorrectionError
+)
 from app.services.query_executor import execute_read_only_query
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
 
@@ -243,7 +247,7 @@ def ask_dataset(
             question=request.question,
             schema_context=schema_context
         )
-    
+
     except GeminiServiceError as exc:
         logging.warning(
             "Gemini request failed: HTTP %s - %s",
@@ -262,26 +266,80 @@ def ask_dataset(
             detail="An unexpected error occurred during AI SQL generation"
         )
 
-
-    # 3. Validate the generated SQL.
+    # 3. Prepare validation context.
     allowed_columns = {
         column["name"]
         for column in schema_context["columns"]
     }
 
+    # 4. Validate generated SQL.
     try:
         safe_sql = validate_sql(
             sql=generated.sql,
             expected_table=dataset.table_name,
             allowed_columns=allowed_columns
         )
+
+    except SQLCorrectionError as validation_exc:
+        logging.warning(
+            "Generated SQL needs correction: %s",
+            validation_exc
+        )
+
+        # 5. Allow exactly one correction attempt.
+        try:
+            corrected = correct_sql(
+                question=request.question,
+                schema_context=schema_context,
+                previous_sql=generated.sql,
+                validation_error=str(validation_exc)
+            )
+
+        except GeminiServiceError as exc:
+            logging.warning(
+                "Gemini SQL correction failed: HTTP %s - %s",
+                exc.status_code,
+                exc.message
+            )
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=exc.message
+            )
+
+        except Exception:
+            logging.exception("Unexpected SQL correction failure")
+            raise HTTPException(
+                status_code=500,
+                detail="An unexpected error occurred during SQL correction"
+            )
+
+        # 6. Validate corrected SQL again.
+        try:
+            safe_sql = validate_sql(
+                sql=corrected.sql,
+                expected_table=dataset.table_name,
+                allowed_columns=allowed_columns
+            )
+
+            generated = corrected
+
+        except ValueError as exc:
+            logging.warning(
+                "Corrected SQL failed validation: %s",
+                exc
+            )
+            raise HTTPException(
+                status_code=422,
+                detail="The corrected SQL failed validation"
+            )
+
     except ValueError as exc:
+        # Security and other non-correctable validation failures.
         raise HTTPException(
             status_code=422,
             detail=f"Generated SQL failed validation: {exc}"
         )
-
-    # 4. Execute only the validated SQL.
+    # 7. Execute only validated SQL.
     try:
         results = execute_read_only_query(safe_sql)
     except Exception:
@@ -291,7 +349,7 @@ def ask_dataset(
             detail="The generated SQL could not be executed"
         )
 
-    # 5. Return the SQL and actual database results.
+    # 8. Return SQL and actual database results.
     return {
         "dataset_id": str(dataset.dataset_id),
         "question": request.question,
