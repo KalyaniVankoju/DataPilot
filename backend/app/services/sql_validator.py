@@ -50,7 +50,7 @@ def validate_sql(
     if not isinstance(query, exp.Select):
         raise ValueError("Only SELECT queries are permitted")
 
-    if query.args.get("with") is not None:
+    if query.args.get("with_") is not None:
         raise ValueError("CTEs are not supported yet")
 
     if query.args.get("into") is not None:
@@ -109,11 +109,14 @@ def validate_sql(
     for function in query.find_all(exp.Func):
         function_name = function.sql_name().upper()
 
+        # SQLGlot represents some PostgreSQL functions as Anonymous.
+        if function_name == "ANONYMOUS":
+            function_name = function.name.upper()
+
         if function_name in BLOCKED_FUNCTIONS:
             raise ValueError(
                 f"Function {function_name} is not permitted"
             )
-
     # Enforce maximum result size.
     limit_node = query.args.get("limit")
 
@@ -136,6 +139,10 @@ def validate_sql(
     else:
         row_limit = MAX_ROWS
 
-    query.limit(row_limit)
+    # Always enforce a maximum result size.
+    query.set(
+        "limit",
+        exp.Limit(expression=exp.Literal.number(row_limit))
+    )
 
     return query.sql(dialect="postgres")
