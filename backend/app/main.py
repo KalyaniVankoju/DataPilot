@@ -1,9 +1,20 @@
-from uuid import UUID
 
-from fastapi import Depends, FastAPI, UploadFile, File, HTTPException,Query
+from uuid import UUID
+import logging
+
+from fastapi import (
+    Depends,
+    FastAPI,
+    UploadFile,
+    File,
+    HTTPException,
+    Query
+)
 from sqlalchemy.orm import Session
-from app.services.data_profiler import profile_dataset
+from pydantic import BaseModel, Field
+
 from app.dependencies import get_db
+from app.services.data_profiler import profile_dataset
 from app.services.data_ingestion import load_csv
 from app.services.dataset_service import (
     store_dataset,
@@ -12,10 +23,6 @@ from app.services.dataset_service import (
     preview_dataset,
     remove_dataset
 )
-import logging
-
-from pydantic import BaseModel, Field
-
 from app.services.schema_context import build_schema_context
 from app.services.gemini_service import (
     generate_sql,
@@ -27,15 +34,21 @@ from app.services.sql_validator import (
     SQLCorrectionError
 )
 from app.services.query_executor import execute_read_only_query
+
+
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
+
 
 app = FastAPI(
     title="DataPilot",
     description="Autonomous AI Data Analyst",
     version="1.0.0"
 )
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
+
 
 @app.get("/")
 def home():
@@ -52,7 +65,7 @@ async def upload_dataset(
     file: UploadFile = File(...),
     has_header: bool = True
 ):
-    # 1. Validate file format
+    # 1. Validate file format.
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(
             status_code=400,
@@ -60,7 +73,7 @@ async def upload_dataset(
         )
 
     try:
-        # 2. Read file with size limit
+        # 2. Read file with size limit.
         contents = await file.read(MAX_FILE_SIZE + 1)
 
         if len(contents) > MAX_FILE_SIZE:
@@ -69,23 +82,23 @@ async def upload_dataset(
                 detail="File size exceeds the 50 MB limit"
             )
 
-        # 3. Ingest and validate CSV
+        # 3. Ingest and validate CSV.
         df = load_csv(
             contents=contents,
             has_header=has_header
         )
 
-        # 4. Generate JSON-safe profile
+        # 4. Generate JSON-safe profile.
         profile = profile_dataset(df)
 
-        # 5. Store data and metadata in PostgreSQL
+        # 5. Store data and metadata in PostgreSQL.
         dataset_info = store_dataset(
             filename=file.filename,
             df=df,
             profile=profile
         )
 
-        # 6. Return response
+        # 6. Return response.
         return {
             **dataset_info,
             "filename": file.filename,
@@ -95,16 +108,19 @@ async def upload_dataset(
     except HTTPException:
         raise
 
-    except ValueError as e:
+    except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail=str(e)
+            detail=str(exc)
         )
+
     except Exception:
+        logging.exception("Dataset upload failed")
         raise HTTPException(
-        status_code=500,
-        detail="An internal error occurred while processing the dataset"
+            status_code=500,
+            detail="An internal error occurred while processing the dataset"
         )
+
 
 @app.get("/datasets")
 def get_datasets(
@@ -132,6 +148,7 @@ def get_datasets(
             for dataset in datasets
         ]
     }
+
 
 @app.get("/datasets/{dataset_id}")
 def retrieve_dataset(
@@ -194,6 +211,7 @@ def get_dataset_preview(
 
     return result
 
+
 @app.delete("/datasets/{dataset_id}")
 def delete_dataset_endpoint(
     dataset_id: UUID,
@@ -215,12 +233,14 @@ def delete_dataset_endpoint(
         "dataset_id": str(dataset_id)
     }
 
+
 @app.post("/datasets/{dataset_id}/ask")
 def ask_dataset(
     dataset_id: UUID,
     request: AskRequest,
     db: Session = Depends(get_db)
 ):
+    # 1. Retrieve dataset.
     dataset = fetch_dataset(
         db=db,
         dataset_id=dataset_id
@@ -232,16 +252,17 @@ def ask_dataset(
             detail="Dataset not found"
         )
 
-    # 1. Build context from the actual database schema.
+    # 2. Build context from the actual database schema.
     try:
         schema_context = build_schema_context(dataset)
+
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
             detail=str(exc)
         )
 
-    # 2. Ask Gemini to generate SQL.
+    # 3. Ask Gemini to generate SQL and determine answerability.
     try:
         generated = generate_sql(
             question=request.question,
@@ -254,6 +275,7 @@ def ask_dataset(
             exc.status_code,
             exc.message
         )
+
         raise HTTPException(
             status_code=exc.status_code,
             detail=exc.message
@@ -261,18 +283,31 @@ def ask_dataset(
 
     except Exception:
         logging.exception("Unexpected Gemini SQL generation failure")
+
         raise HTTPException(
             status_code=500,
             detail="An unexpected error occurred during AI SQL generation"
         )
 
-    # 3. Prepare validation context.
+    # 4. Return immediately if the question is unanswerable.
+    if not generated.answerable:
+        return {
+            "dataset_id": str(dataset.dataset_id),
+            "question": request.question,
+            "answerable": False,
+            "reason": generated.reason,
+            "generated_sql": None,
+            "sql_explanation": None,
+            "results": None
+        }
+
+    # 5. Prepare validation context.
     allowed_columns = {
         column["name"]
         for column in schema_context["columns"]
     }
 
-    # 4. Validate generated SQL.
+    # 6. Validate generated SQL.
     try:
         safe_sql = validate_sql(
             sql=generated.sql,
@@ -286,7 +321,7 @@ def ask_dataset(
             validation_exc
         )
 
-        # 5. Allow exactly one correction attempt.
+        # 7. Allow exactly one correction attempt.
         try:
             corrected = correct_sql(
                 question=request.question,
@@ -301,6 +336,7 @@ def ask_dataset(
                 exc.status_code,
                 exc.message
             )
+
             raise HTTPException(
                 status_code=exc.status_code,
                 detail=exc.message
@@ -308,12 +344,25 @@ def ask_dataset(
 
         except Exception:
             logging.exception("Unexpected SQL correction failure")
+
             raise HTTPException(
                 status_code=500,
                 detail="An unexpected error occurred during SQL correction"
             )
 
-        # 6. Validate corrected SQL again.
+        # 8. Check whether the corrected response is answerable.
+        if not corrected.answerable:
+            return {
+                "dataset_id": str(dataset.dataset_id),
+                "question": request.question,
+                "answerable": False,
+                "reason": corrected.reason,
+                "generated_sql": None,
+                "sql_explanation": None,
+                "results": None
+            }
+
+        # 9. Validate corrected SQL again.
         try:
             safe_sql = validate_sql(
                 sql=corrected.sql,
@@ -328,6 +377,7 @@ def ask_dataset(
                 "Corrected SQL failed validation: %s",
                 exc
             )
+
             raise HTTPException(
                 status_code=422,
                 detail="The corrected SQL failed validation"
@@ -339,20 +389,25 @@ def ask_dataset(
             status_code=422,
             detail=f"Generated SQL failed validation: {exc}"
         )
-    # 7. Execute only validated SQL.
+
+    # 10. Execute only validated SQL.
     try:
         results = execute_read_only_query(safe_sql)
+
     except Exception:
         logging.exception("Dataset query execution failed")
+
         raise HTTPException(
             status_code=422,
             detail="The generated SQL could not be executed"
         )
 
-    # 8. Return SQL and actual database results.
+    # 11. Return SQL and actual database results.
     return {
         "dataset_id": str(dataset.dataset_id),
         "question": request.question,
+        "answerable": True,
+        "reason": None,
         "generated_sql": safe_sql,
         "sql_explanation": generated.explanation,
         "results": results
