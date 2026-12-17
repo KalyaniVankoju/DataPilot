@@ -17,7 +17,10 @@ import logging
 from pydantic import BaseModel, Field
 
 from app.services.schema_context import build_schema_context
-from app.services.gemini_service import generate_sql
+from app.services.gemini_service import (
+    generate_sql,
+    GeminiServiceError
+)
 from app.services.sql_validator import validate_sql
 from app.services.query_executor import execute_read_only_query
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
@@ -240,12 +243,25 @@ def ask_dataset(
             question=request.question,
             schema_context=schema_context
         )
-    except Exception:
-        logging.exception("Gemini SQL generation failed")
-        raise HTTPException(
-            status_code=502,
-            detail="AI SQL generation failed"
+    
+    except GeminiServiceError as exc:
+        logging.warning(
+            "Gemini request failed: HTTP %s - %s",
+            exc.status_code,
+            exc.message
         )
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message
+        )
+
+    except Exception:
+        logging.exception("Unexpected Gemini SQL generation failure")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred during AI SQL generation"
+        )
+
 
     # 3. Validate the generated SQL.
     allowed_columns = {
