@@ -24,6 +24,12 @@ RETRYABLE_STATUS_CODES = {500, 502, 503, 504}
 MAX_ATTEMPTS = 2
 RETRY_DELAY = 2
 
+class GeminiServiceError(Exception):
+    def __init__(self, status_code: int, message: str):
+        self.status_code = status_code
+        self.message = message
+        super().__init__(message)
+
 
 def get_client():
     """Create the Gemini client once and reuse it."""
@@ -147,10 +153,40 @@ USER QUESTION:
 
             time.sleep(RETRY_DELAY)
 
+       
+        except ServerError as exc:
+            status = getattr(exc, "code", 503)
+            message = (
+                "Gemini is temporarily unavailable. Please try again later."
+            )
+
+            if attempt == MAX_ATTEMPTS - 1:
+                raise GeminiServiceError(
+                    status_code=status if status in RETRYABLE_STATUS_CODES else 503,
+                    message=message
+                ) from exc
+
+            print(
+                f"Gemini returned HTTP {status}. "
+                f"Retrying in {RETRY_DELAY} seconds..."
+            )
+            time.sleep(RETRY_DELAY)
+
         except APIError as exc:
-            raise RuntimeError(
-                f"Gemini API error ({getattr(exc, 'code', 'unknown')}): "
-                f"{getattr(exc, 'message', str(exc))}"
+            status = getattr(exc, "code", None)
+
+            if status == 429:
+                raise GeminiServiceError(
+                    status_code=429,
+                    message=(
+                        "Gemini API quota exceeded. "
+                        "Please wait for the quota to reset."
+                    )
+                ) from exc
+
+            raise GeminiServiceError(
+                status_code=502,
+                message="Gemini API request failed."
             ) from exc
 
     raise RuntimeError("Gemini SQL generation failed")
