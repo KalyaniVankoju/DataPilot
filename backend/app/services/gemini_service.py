@@ -111,7 +111,7 @@ DATASET SCHEMA:
 USER QUESTION:
 {question}
 """
-
+    
     for attempt in range(MAX_ATTEMPTS):
         try:
             response = client.models.generate_content(
@@ -135,41 +135,25 @@ USER QUESTION:
             status = getattr(exc, "code", None)
 
             if status not in RETRYABLE_STATUS_CODES:
-                raise RuntimeError(
-                    f"Gemini server error ({status}): "
-                    f"{getattr(exc, 'message', str(exc))}"
+                raise GeminiServiceError(
+                    status_code=502,
+                    message="Gemini API server error."
                 ) from exc
-
-            if attempt == MAX_ATTEMPTS - 1:
-                raise RuntimeError(
-                    f"Gemini is temporarily unavailable "
-                    f"(HTTP {status}). Please try again later."
-                ) from exc
-
-            print(
-                f"Gemini returned HTTP {status}. "
-                f"Retrying in {RETRY_DELAY} seconds..."
-            )
-
-            time.sleep(RETRY_DELAY)
-
-       
-        except ServerError as exc:
-            status = getattr(exc, "code", 503)
-            message = (
-                "Gemini is temporarily unavailable. Please try again later."
-            )
 
             if attempt == MAX_ATTEMPTS - 1:
                 raise GeminiServiceError(
-                    status_code=status if status in RETRYABLE_STATUS_CODES else 503,
-                    message=message
+                    status_code=503,
+                    message=(
+                        f"Gemini is temporarily unavailable "
+                        f"(HTTP {status}). Please try again later."
+                    )
                 ) from exc
 
             print(
                 f"Gemini returned HTTP {status}. "
                 f"Retrying in {RETRY_DELAY} seconds..."
             )
+
             time.sleep(RETRY_DELAY)
 
         except APIError as exc:
@@ -188,5 +172,3 @@ USER QUESTION:
                 status_code=502,
                 message="Gemini API request failed."
             ) from exc
-
-    raise RuntimeError("Gemini SQL generation failed")
