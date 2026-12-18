@@ -39,7 +39,7 @@ def test_ask_endpoint_gemini_errors(
     status_code,
     message
 ):
-    # Mock dataset retrieval: no database access.
+    # Mock dataset retrieval.
     def mock_fetch_dataset(db, dataset_id):
         return SimpleNamespace(
             dataset_id=dataset_id,
@@ -70,11 +70,13 @@ def test_ask_endpoint_gemini_errors(
         "fetch_dataset",
         mock_fetch_dataset
     )
+
     monkeypatch.setattr(
         main_module,
         "build_schema_context",
         mock_build_schema_context
     )
+
     monkeypatch.setattr(
         main_module,
         "generate_sql",
@@ -88,6 +90,7 @@ def test_ask_endpoint_gemini_errors(
 
     assert response.status_code == status_code
     assert response.json()["detail"] == message
+
 
 def test_ask_endpoint_successful_sql_correction(client, monkeypatch):
     dataset = SimpleNamespace(
@@ -103,11 +106,14 @@ def test_ask_endpoint_successful_sql_correction(client, monkeypatch):
     }
 
     monkeypatch.setattr(
-        main_module, "fetch_dataset",
+        main_module,
+        "fetch_dataset",
         lambda db, dataset_id: dataset
     )
+
     monkeypatch.setattr(
-        main_module, "build_schema_context",
+        main_module,
+        "build_schema_context",
         lambda dataset: schema
     )
 
@@ -115,6 +121,8 @@ def test_ask_endpoint_successful_sql_correction(client, monkeypatch):
         main_module,
         "generate_sql",
         lambda question, schema_context: SimpleNamespace(
+            answerable=True,
+            reason=None,
             sql=f"SELECT wrong_column FROM {dataset.table_name}",
             explanation="Initial query"
         )
@@ -124,13 +132,18 @@ def test_ask_endpoint_successful_sql_correction(client, monkeypatch):
 
     def mock_correct_sql(**kwargs):
         correction_calls.append(kwargs)
+
         return SimpleNamespace(
+            answerable=True,
+            reason=None,
             sql=f"SELECT value FROM {dataset.table_name}",
             explanation="Corrected query"
         )
 
     monkeypatch.setattr(
-        main_module, "correct_sql", mock_correct_sql
+        main_module,
+        "correct_sql",
+        mock_correct_sql
     )
 
     monkeypatch.setattr(
@@ -152,6 +165,9 @@ def test_ask_endpoint_successful_sql_correction(client, monkeypatch):
     assert len(correction_calls) == 1
     assert response.json()["sql_explanation"] == "Corrected query"
     assert response.json()["results"]["rows"] == [{"value": 10}]
+    assert response.json()["answerable"] is True
+    assert response.json()["reason"] is None
+
 
 def test_ask_endpoint_rejects_invalid_corrected_sql(client, monkeypatch):
     dataset = SimpleNamespace(
@@ -167,11 +183,14 @@ def test_ask_endpoint_rejects_invalid_corrected_sql(client, monkeypatch):
     }
 
     monkeypatch.setattr(
-        main_module, "fetch_dataset",
+        main_module,
+        "fetch_dataset",
         lambda db, dataset_id: dataset
     )
+
     monkeypatch.setattr(
-        main_module, "build_schema_context",
+        main_module,
+        "build_schema_context",
         lambda dataset: schema
     )
 
@@ -179,6 +198,8 @@ def test_ask_endpoint_rejects_invalid_corrected_sql(client, monkeypatch):
         main_module,
         "generate_sql",
         lambda question, schema_context: SimpleNamespace(
+            answerable=True,
+            reason=None,
             sql=f"SELECT wrong_column FROM {dataset.table_name}",
             explanation="Initial query"
         )
@@ -188,6 +209,8 @@ def test_ask_endpoint_rejects_invalid_corrected_sql(client, monkeypatch):
         main_module,
         "correct_sql",
         lambda **kwargs: SimpleNamespace(
+            answerable=True,
+            reason=None,
             sql=f"SELECT another_wrong_column FROM {dataset.table_name}",
             explanation="Correction"
         )
@@ -210,6 +233,7 @@ def test_ask_endpoint_rejects_invalid_corrected_sql(client, monkeypatch):
     assert response.json()["detail"] == "The corrected SQL failed validation"
     assert execution_calls == []
 
+
 def test_ask_endpoint_does_not_correct_unauthorized_table(client, monkeypatch):
     dataset = SimpleNamespace(
         dataset_id=DATASET_ID,
@@ -224,11 +248,14 @@ def test_ask_endpoint_does_not_correct_unauthorized_table(client, monkeypatch):
     }
 
     monkeypatch.setattr(
-        main_module, "fetch_dataset",
+        main_module,
+        "fetch_dataset",
         lambda db, dataset_id: dataset
     )
+
     monkeypatch.setattr(
-        main_module, "build_schema_context",
+        main_module,
+        "build_schema_context",
         lambda dataset: schema
     )
 
@@ -236,6 +263,8 @@ def test_ask_endpoint_does_not_correct_unauthorized_table(client, monkeypatch):
         main_module,
         "generate_sql",
         lambda question, schema_context: SimpleNamespace(
+            answerable=True,
+            reason=None,
             sql="SELECT value FROM unauthorized_table",
             explanation="Unauthorized query"
         )
@@ -256,3 +285,129 @@ def test_ask_endpoint_does_not_correct_unauthorized_table(client, monkeypatch):
 
     assert response.status_code == 422
     assert correction_calls == []
+
+def test_ask_endpoint_returns_unanswerable_question(client, monkeypatch):
+    dataset = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        table_name=f"dataset_{DATASET_ID.hex}"
+    )
+
+    schema = {
+        "table": dataset.table_name,
+        "columns": [
+            {"name": "value", "data_type": "integer"}
+        ]
+    }
+
+    monkeypatch.setattr(
+        main_module,
+        "fetch_dataset",
+        lambda db, dataset_id: dataset
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "build_schema_context",
+        lambda dataset: schema
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "generate_sql",
+        lambda question, schema_context: SimpleNamespace(
+            answerable=False,
+            reason="The dataset does not contain information about weather.",
+            sql="",
+            explanation=""
+        )
+    )
+
+    execution_calls = []
+
+    monkeypatch.setattr(
+        main_module,
+        "execute_read_only_query",
+        lambda sql: execution_calls.append(sql)
+    )
+
+    response = client.post(
+        f"/datasets/{DATASET_ID}/ask",
+        json={"question": "What is the weather today?"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answerable"] is False
+    assert "weather" in response.json()["reason"]
+    assert response.json()["generated_sql"] is None
+    assert response.json()["results"] is None
+    assert execution_calls == []
+
+
+def test_ask_endpoint_returns_unanswerable_after_correction(
+    client,
+    monkeypatch
+):
+    dataset = SimpleNamespace(
+        dataset_id=DATASET_ID,
+        table_name=f"dataset_{DATASET_ID.hex}"
+    )
+
+    schema = {
+        "table": dataset.table_name,
+        "columns": [
+            {"name": "value", "data_type": "integer"}
+        ]
+    }
+
+    monkeypatch.setattr(
+        main_module,
+        "fetch_dataset",
+        lambda db, dataset_id: dataset
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "build_schema_context",
+        lambda dataset: schema
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "generate_sql",
+        lambda question, schema_context: SimpleNamespace(
+            answerable=True,
+            reason=None,
+            sql=f"SELECT wrong_column FROM {dataset.table_name}",
+            explanation="Initial query"
+        )
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "correct_sql",
+        lambda **kwargs: SimpleNamespace(
+            answerable=False,
+            reason="The requested information is not available in this dataset.",
+            sql="",
+            explanation=""
+        )
+    )
+
+    execution_calls = []
+
+    monkeypatch.setattr(
+        main_module,
+        "execute_read_only_query",
+        lambda sql: execution_calls.append(sql)
+    )
+
+    response = client.post(
+        f"/datasets/{DATASET_ID}/ask",
+        json={"question": "Find information not present in the dataset"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answerable"] is False
+    assert response.json()["generated_sql"] is None
+    assert response.json()["results"] is None
+    assert execution_calls == []
