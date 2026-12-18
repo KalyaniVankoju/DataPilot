@@ -1,0 +1,26 @@
+
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import AppLayout from './layouts/AppLayout'
+import Dashboard from './pages/Dashboard'
+import Datasets from './pages/Datasets'
+import AIAnalyst from './pages/AIAnalyst'
+import Investigations from './pages/Investigations'
+import Insights from './pages/Insights'
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/datasets" element={<Datasets />} />
+          <Route path="/analyst" element={<AIAnalyst />} />
+          <Route path="/investigations" element={<Investigations />} />
+          <Route path="/insights" element={<Insights />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+export default App
