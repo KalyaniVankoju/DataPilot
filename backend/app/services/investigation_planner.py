@@ -1,4 +1,6 @@
 
+import logging
+
 from pydantic import (
     BaseModel,
     Field,
@@ -21,7 +23,7 @@ MAX_INVESTIGATION_STEPS = 5
 
 
 class InvestigationStep(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict()
 
     step_id: int = Field(
         ge=1,
@@ -35,7 +37,7 @@ class InvestigationStep(BaseModel):
 
 
 class InvestigationPlan(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict()
 
     answerable: bool
 
@@ -46,6 +48,9 @@ class InvestigationPlan(BaseModel):
     steps: list[InvestigationStep] = Field(
         max_length=MAX_INVESTIGATION_STEPS
     )
+
+    reason: str | None = None
+
     @field_validator("steps")
     @classmethod
     def validate_step_order(cls, steps):
@@ -60,7 +65,6 @@ class InvestigationPlan(BaseModel):
             )
 
         return steps
-    reason: str | None = None
 
 
 def create_investigation_plan(
@@ -150,14 +154,33 @@ USER QUESTION:
             )
 
         return plan
-
     except ServerError as exc:
+        status = getattr(exc, "code", None)
+
+        logging.error(
+            "Gemini server error | code=%s | message=%s",
+            status,
+            getattr(exc, "message", str(exc))
+        )
+
+        logging.exception(
+            "Gemini investigation server traceback"
+        )
+
         raise GeminiServiceError(
-            status_code=503,
-            message="Gemini is temporarily unavailable."
+            status_code=status if status in (500, 502, 503, 504) else 503,
+            message=(
+                f"Gemini request failed (HTTP {status}). "
+                "Please try again later."
+            )
         ) from exc
 
+
     except APIError as exc:
+        logging.exception(
+            "Gemini investigation API error"
+        )
+
         status = getattr(exc, "code", None)
 
         if status == 429:
@@ -170,3 +193,9 @@ USER QUESTION:
             status_code=502,
             message="Gemini investigation planning failed."
         ) from exc
+
+    except Exception:
+        logging.exception(
+            "Unexpected investigation planning error"
+        )
+        raise
