@@ -21,7 +21,8 @@ from app.services.dataset_service import (
     fetch_dataset,
     fetch_datasets,
     preview_dataset,
-    remove_dataset
+    remove_dataset,
+    analyze_dataset_quality
 )
 from app.services.schema_context import build_schema_context
 from app.services.gemini_service import (
@@ -43,7 +44,9 @@ from app.services.investigation_planner import (
 from app.services.investigation_executor import (
     execute_investigation
 )
-
+from app.services.quality_recommendation_service import (
+    generate_dataset_quality_recommendations
+)
 from app.services.evidence_collector import (
     collect_evidence
 )
@@ -237,6 +240,92 @@ def get_dataset_preview(
 
     return result
 
+
+@app.get("/datasets/{dataset_id}/quality")
+def get_dataset_quality(
+    dataset_id: UUID,
+    db: Session = Depends(get_db)
+):
+    try:
+        result = analyze_dataset_quality(
+            db=db,
+            dataset_id=dataset_id
+        )
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found"
+            )
+
+        return {
+            "dataset_id": str(dataset_id),
+            "quality_report": result
+        }
+
+    except HTTPException:
+        raise
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        )
+
+    except Exception:
+        logging.exception("Dataset quality analysis failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="An internal error occurred during quality analysis"
+        )
+
+@app.post("/datasets/{dataset_id}/quality/recommendations")
+def get_quality_recommendations(
+    dataset_id: UUID,
+    db: Session = Depends(get_db)
+):
+    try:
+        result = generate_dataset_quality_recommendations(
+            db=db,
+            dataset_id=dataset_id
+        )
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found"
+            )
+
+        return {
+            "dataset_id": str(dataset_id),
+            "ai_quality_recommendations": result.model_dump()
+        }
+
+    except HTTPException:
+        raise
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        )
+
+    except GeminiServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message
+        )
+
+    except Exception:
+        logging.exception(
+            "AI quality recommendation generation failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="An internal error occurred while generating quality recommendations"
+        )
 
 @app.delete("/datasets/{dataset_id}")
 def delete_dataset_endpoint(
