@@ -12,6 +12,7 @@ from app.repositories.dataset_repository import (
     get_dataset,
     list_datasets,delete_dataset
 )
+from app.services.eda_analyzer import analyze_dataset_eda as analyze_eda_dataframe
 from app.services.quality_analyzer import analyze_data_quality
 def save_dataset_metadata(
     db: Session,
@@ -262,3 +263,32 @@ def analyze_dataset_quality(
 
     # 7. Analyze without modifying the stored dataset.
     return analyze_data_quality(df)
+def run_dataset_eda(db: Session, dataset_id: UUID):
+    dataset = fetch_dataset(db, dataset_id)
+
+    if dataset is None:
+        return None
+
+    if not re.fullmatch(r"dataset_[0-9a-f]{32}", dataset.table_name):
+        raise ValueError("Invalid dataset table name")
+
+    metadata = MetaData()
+
+    table = Table(
+        dataset.table_name,
+        metadata,
+        autoload_with=engine
+    )
+
+    visible_columns = [
+        column for column in table.columns
+        if column.name != "__datapilot_row_id"
+    ]
+
+    query = select(*visible_columns).order_by(
+        table.c.__datapilot_row_id
+    )
+
+    df = pd.read_sql(query, engine)
+
+    return analyze_eda_dataframe(df)

@@ -194,6 +194,118 @@ export interface QualityRecommendationResponse {
   ai_quality_recommendations: QualityRecommendationReport
 }
 
+export interface EDAOverview {
+  total_rows: number
+  total_columns: number
+  numeric_columns: number
+  categorical_columns: number
+  datetime_columns: number
+  identifier_columns: number
+  text_columns: number
+}
+
+export interface NumericStatistics {
+  mean: number | null
+  median: number | null
+  standard_deviation: number | null
+  variance: number | null
+  minimum: number | null
+  maximum: number | null
+  q1: number | null
+  q3: number | null
+}
+
+export interface NumericDistribution {
+  skewness: number | null
+  unique_values: number
+  unique_percentage: number
+  is_constant: boolean
+}
+
+export interface OutlierAnalysis {
+  method: string
+  lower_bound: number | null
+  upper_bound: number | null
+  potential_outliers: number
+  outlier_percentage: number
+}
+
+export interface NumericColumnEDA {
+  column: string
+  observations: number
+  missing_values: number
+  statistics: NumericStatistics
+  distribution: NumericDistribution
+  outlier_analysis: OutlierAnalysis
+  status: string
+}
+
+export interface CategoricalValue {
+  value: string
+  count: number
+  percentage: number
+}
+
+export interface CategoricalColumnEDA {
+  column: string
+  observations: number
+  missing_values: number
+  unique_values: number
+  status: string
+  value_distribution: CategoricalValue[]
+  dominant_value: string | null
+  dominant_value_percentage: number | null
+}
+
+export type EDAColumnAnalysis =
+  | NumericColumnEDA
+  | CategoricalColumnEDA
+
+export interface DatasetEDA {
+  dataset_overview: EDAOverview
+  column_analysis: Record<string, EDAColumnAnalysis>
+  relationships: SchemaRelationships
+}
+
+export interface DatasetInsight {
+  category: string
+  title: string
+  columns: string[]
+  finding: string
+  evidence: string
+  significance: string
+}
+
+export interface InsightRecommendation {
+  priority: 'Low' | 'Medium' | 'High'
+  recommendation: string
+  rationale: string
+}
+
+export interface AIInsightsReport {
+  executive_summary: string
+  key_findings: DatasetInsight[]
+  relationship_insights: DatasetInsight[]
+  distribution_insights: DatasetInsight[]
+  anomaly_observations: DatasetInsight[]
+  recommendations: InsightRecommendation[]
+  limitations: string[]
+  statistical_validation: {
+  valid: boolean
+  checks: {
+    check: string
+    passed: boolean
+  }[]
+  issues: string[]
+}
+}
+
+export interface AIInsightsResponse {
+  dataset_id: string
+  ai_insights: AIInsightsReport
+}
+
+
 async function request<T>(
   endpoint: string,
   options?: RequestInit
@@ -224,10 +336,15 @@ export const api = {
     request<{ limit: number; offset: number; datasets: Dataset[] }>(
       `/datasets?limit=${limit}&offset=${offset}`
     ),
-
+generateAIInsights: (id: string) =>
+  request<AIInsightsReport>(
+    `/datasets/${id}/insights`,
+    { method: 'POST' }
+  ),
   getDataset: (id: string) =>
     request<DatasetDetails>(`/datasets/${id}`),
-
+getEDA: (id: string) =>
+  request<DatasetEDA>(`/datasets/${id}/eda`),
   uploadDataset: (file: File, hasHeader = true) => {
     const formData = new FormData()
     formData.append('file', file)

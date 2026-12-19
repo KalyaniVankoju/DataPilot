@@ -7,6 +7,7 @@ import {
   Microscope,
   Lightbulb,
   Activity,
+  ChartNoAxesCombined,
 } from 'lucide-react'
 
 const navigation = [
@@ -15,6 +16,11 @@ const navigation = [
   { name: 'AI Analyst', path: '/analyst', icon: Sparkles },
   { name: 'Investigations', path: '/investigations', icon: Microscope },
   { name: 'Insights', path: '/insights', icon: Lightbulb },
+  {
+  name: 'Exploratory Data Analysis',
+  path: '/datasets',
+  icon: ChartNoAxesCombined,
+},
 ]
 
 export default function AppLayout() {
