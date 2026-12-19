@@ -8,6 +8,7 @@ from sqlglot import exp
 DATASET_TABLE_PATTERN = re.compile(r"^dataset_[0-9a-f]{32}$")
 
 MAX_ROWS = 500
+MAX_OFFSET = 10000
 class SQLCorrectionError(ValueError):
     """A SQL validation error that may be corrected by the AI."""
 BLOCKED_FUNCTIONS = {
@@ -81,18 +82,23 @@ def validate_sql(
         for projection in query.expressions
         if isinstance(projection, exp.Alias)
     }
+    # Reject wildcard column selection while preserving COUNT(*).
+    if any(isinstance(item, exp.Star) for item in query.expressions):
+        raise ValueError("Wildcard column selection is not permitted")
+    # Reject wildcard column selection while preserving COUNT(*).
+    if any(isinstance(item, exp.Star) for item in query.expressions):
+        raise ValueError("Wildcard column selection is not permitted")
 
     # Validate referenced columns.
     for column in query.find_all(exp.Column):
 
-        # Validate qualified wildcard references such as d.*
-        if column.name == "*":
+        if isinstance(column.this, exp.Star):
             if column.table and column.table not in {
                 table.alias_or_name for table in tables
             }:
                 raise ValueError("Unauthorized table alias")
 
-            continue
+            raise ValueError("Wildcard column selection is not permitted")
 
         # Allow aliases only in ORDER BY and GROUP BY.
         is_alias_reference = (
@@ -112,8 +118,6 @@ def validate_sql(
             table.alias_or_name for table in tables
         }:
             raise ValueError("Unauthorized table alias")
-
-
     # Reject blocked functions.
     for function in query.find_all(exp.Func):
         function_name = function.sql_name().upper()
@@ -147,7 +151,31 @@ def validate_sql(
 
     else:
         row_limit = MAX_ROWS
+        # Validate OFFSET.
+    offset = query.args.get("offset")
 
+    if offset is not None:
+        offset_expression = offset.expression
+
+        if (
+            not isinstance(offset_expression, exp.Literal)
+            or not offset_expression.is_number
+        ):
+            raise ValueError(
+                "OFFSET must be a non-negative integer"
+            )
+
+        try:
+            offset_value = int(offset_expression.this)
+        except (ValueError, OverflowError):
+            raise ValueError(
+                "OFFSET must be a non-negative integer"
+            )
+
+        if offset_value > MAX_OFFSET:
+            raise ValueError(
+                f"OFFSET cannot exceed {MAX_OFFSET}"
+            )
     # Always enforce a maximum result size.
     query.set(
         "limit",

@@ -25,3 +25,7 @@ htmlcov/
 *.csv
 *.xlsx
 *.db
+ # Environment variables
+.env
+.env.*
+!.env.example

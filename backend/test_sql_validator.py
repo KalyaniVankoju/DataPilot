@@ -250,3 +250,38 @@ def test_very_large_limit_capped():
     result = validate_sql(sql, TABLE, COLUMNS)
 
     assert "LIMIT 500" in result.upper()
+
+def test_unqualified_wildcard_rejected():
+    sql = f"SELECT * FROM {TABLE}"
+
+    with pytest.raises(ValueError, match="Wildcard"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_qualified_wildcard_rejected():
+    sql = f"SELECT d.* FROM {TABLE} AS d"
+
+    with pytest.raises(ValueError, match="Wildcard"):
+        validate_sql(sql, TABLE, COLUMNS)
+
+
+def test_count_star_still_allowed():
+    sql = f"SELECT COUNT(*) FROM {TABLE}"
+
+    result = validate_sql(sql, TABLE, COLUMNS)
+
+    assert "COUNT(*)" in result.upper()
+
+def test_offset_within_limit_preserved():
+    sql = f"SELECT name FROM {TABLE} LIMIT 100 OFFSET 500"
+
+    result = validate_sql(sql, TABLE, COLUMNS)
+
+    assert "OFFSET 500" in result.upper()
+
+
+def test_offset_above_limit_rejected():
+    sql = f"SELECT name FROM {TABLE} LIMIT 100 OFFSET 10001"
+
+    with pytest.raises(ValueError, match="OFFSET"):
+        validate_sql(sql, TABLE, COLUMNS)

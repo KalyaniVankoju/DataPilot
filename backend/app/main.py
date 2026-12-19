@@ -1,7 +1,7 @@
 
 from uuid import UUID
 import logging
-
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import (
     Depends,
     FastAPI,
@@ -36,6 +36,22 @@ from app.services.sql_validator import (
 )
 from app.services.query_executor import execute_read_only_query
 
+from app.services.investigation_planner import (
+    create_investigation_plan
+)
+
+from app.services.investigation_executor import (
+    execute_investigation
+)
+
+from app.services.evidence_collector import (
+    collect_evidence
+)
+
+from app.services.investigation_report import (
+    generate_investigation_report
+)
+
 
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
 
@@ -45,7 +61,16 @@ app = FastAPI(
     description="Autonomous AI Data Analyst",
     version="1.0.0"
 )
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
@@ -451,4 +476,102 @@ def ask_dataset(
         ),
         "interpretation_error": interpretation_error,
         "results": results
+    }
+
+@app.post("/datasets/{dataset_id}/investigate")
+def investigate_dataset(
+    dataset_id: UUID,
+    request: AskRequest,
+    db: Session = Depends(get_db)
+):
+    # 1. Retrieve dataset.
+    dataset = fetch_dataset(
+        db=db,
+        dataset_id=dataset_id
+    )
+
+    if dataset is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found"
+        )
+
+    # 2. Build schema context.
+    try:
+        schema_context = build_schema_context(dataset)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc)
+        )
+
+    # 3. Create investigation plan.
+    try:
+        plan = create_investigation_plan(
+            question=request.question,
+            schema_context=schema_context
+        )
+
+    except GeminiServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message
+        )
+
+    except Exception:
+        logging.exception("Investigation planning failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred during investigation planning"
+        )
+
+    # 4. Determine allowed columns.
+    allowed_columns = {
+        column["name"]
+        for column in schema_context["columns"]
+    }
+
+    # 5. Execute investigation.
+    try:
+        investigation_result = execute_investigation(
+            plan=plan,
+            schema_context=schema_context,
+            expected_table=dataset.table_name,
+            allowed_columns=allowed_columns
+        )
+
+    except Exception:
+        logging.exception("Investigation execution failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred during investigation execution"
+        )
+
+    # 6. Collect evidence.
+    try:
+        evidence_data = collect_evidence(
+            investigation_result
+        )
+
+    except Exception:
+        logging.exception("Evidence collection failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="An error occurred while collecting investigation evidence"
+        )
+
+    # 7. Generate final report.
+    report = generate_investigation_report(
+        evidence_data
+    )
+
+    # 8. Return structured response.
+    return {
+        "dataset_id": str(dataset.dataset_id),
+        "question": request.question,
+        "investigation": report
     }
