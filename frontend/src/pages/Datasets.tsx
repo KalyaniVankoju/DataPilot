@@ -14,10 +14,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Trash2,
+  ScanSearch,
+  ShieldCheck,
 } from 'lucide-react'
-
+import { Link } from 'react-router-dom'
 import { api, type Dataset } from '../services/api'
-
 interface PreviewData {
   columns: string[]
   rows: Record<string, unknown>[]
@@ -603,6 +604,24 @@ export default function Datasets() {
                           <Eye size={15} />
                           View
                         </button>
+
+
+<Link
+  to={`/datasets/${dataset.dataset_id}/profile`}
+  className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+>
+  <ScanSearch size={15} />
+  Profile
+</Link>
+
+<Link
+  to={`/datasets/${dataset.dataset_id}/quality`}
+  className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition hover:bg-amber-500/20"
+>
+  <ShieldCheck size={15} />
+  Quality
+</Link>
+
 
                         <button
                           onClick={() => {

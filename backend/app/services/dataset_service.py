@@ -12,7 +12,7 @@ from app.repositories.dataset_repository import (
     get_dataset,
     list_datasets,delete_dataset
 )
-
+from app.services.quality_analyzer import analyze_data_quality
 def save_dataset_metadata(
     db: Session,
     filename: str,
@@ -216,3 +216,49 @@ def remove_dataset(
     except Exception:
         db.rollback()
         raise
+
+def analyze_dataset_quality(
+    db: Session,
+    dataset_id: UUID
+) -> dict | None:
+
+    # 1. Retrieve dataset metadata.
+    dataset = fetch_dataset(db, dataset_id)
+
+    if dataset is None:
+        return None
+
+    # 2. Validate the dynamically generated table name.
+    if not re.fullmatch(r"dataset_[0-9a-f]{32}", dataset.table_name):
+        raise ValueError("Invalid dataset table name")
+
+    # 3. Reflect the original PostgreSQL table.
+    metadata = MetaData()
+
+    with engine.connect() as connection:
+        table = Table(
+            dataset.table_name,
+            metadata,
+            schema="public",
+            autoload_with=connection
+        )
+
+        # 4. Exclude DataPilot's internal row identifier.
+        visible_columns = [
+            column for column in table.c
+            if column.name != "__datapilot_row_id"
+        ]
+
+        query = select(*visible_columns)
+
+        # 5. Preserve original row order.
+        if "__datapilot_row_id" in table.c:
+            query = query.order_by(
+                table.c["__datapilot_row_id"]
+            )
+
+        # 6. Load the complete dataset.
+        df = pd.read_sql(query, connection)
+
+    # 7. Analyze without modifying the stored dataset.
+    return analyze_data_quality(df)

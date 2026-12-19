@@ -4,8 +4,10 @@ import AppLayout from './layouts/AppLayout'
 import Dashboard from './pages/Dashboard'
 import Datasets from './pages/Datasets'
 import AIAnalyst from './pages/AIAnalyst'
+import DatasetProfile from './pages/DatasetProfile'
 import Investigations from './pages/Investigations'
 import Insights from './pages/Insights'
+import DataQuality from './pages/DataQuality'
 
 function App() {
   return (
@@ -14,6 +16,14 @@ function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/datasets" element={<Datasets />} />
+          <Route
+            path="/datasets/:datasetId/profile"
+            element={<DatasetProfile />}
+          />
+          <Route
+  path="/datasets/:datasetId/quality"
+  element={<DataQuality />}
+/>
           <Route path="/analyst" element={<AIAnalyst />} />
           <Route path="/investigations" element={<Investigations />} />
           <Route path="/insights" element={<Insights />} />
