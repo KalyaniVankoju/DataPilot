@@ -8,12 +8,16 @@ import DatasetProfile from './pages/DatasetProfile'
 import Investigations from './pages/Investigations'
 import Insights from './pages/Insights'
 import DataQuality from './pages/DataQuality'
-
+import EDA from './pages/EDA'
 function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route element={<AppLayout />}>
+        <Route
+  path="/datasets/:datasetId/eda"
+  element={<EDA />}
+/>
           <Route path="/" element={<Dashboard />} />
           <Route path="/datasets" element={<Datasets />} />
           <Route

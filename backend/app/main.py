@@ -12,7 +12,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
-
+from app.services.insights_service import generate_dataset_insights
 from app.dependencies import get_db
 from app.services.data_profiler import profile_dataset
 from app.services.data_ingestion import load_csv
@@ -22,7 +22,8 @@ from app.services.dataset_service import (
     fetch_datasets,
     preview_dataset,
     remove_dataset,
-    analyze_dataset_quality
+    analyze_dataset_quality,
+        run_dataset_eda,
 )
 from app.services.schema_context import build_schema_context
 from app.services.gemini_service import (
@@ -664,3 +665,69 @@ def investigate_dataset(
         "question": request.question,
         "investigation": report
     }
+@app.get("/datasets/{dataset_id}/eda")
+def get_dataset_eda(
+    dataset_id: UUID,
+    db: Session = Depends(get_db)
+):
+    try:
+        result = run_dataset_eda(db, dataset_id)
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found"
+            )
+
+        return result
+
+    except HTTPException:
+        raise
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except Exception:
+        logger.exception("EDA analysis failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to analyze dataset"
+        )
+@app.post("/datasets/{dataset_id}/insights")
+def get_dataset_insights(
+    dataset_id: UUID,
+    db: Session = Depends(get_db)
+):
+    try:
+        result = generate_dataset_insights(
+            db=db,
+            dataset_id=dataset_id
+        )
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found"
+            )
+
+        return result
+
+    except HTTPException:
+        raise
+
+    except GeminiServiceError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.message
+        )
+
+    except Exception:
+        logging.exception("AI Insights generation failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to generate AI insights"
+        )
