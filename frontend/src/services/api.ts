@@ -132,6 +132,80 @@ export interface DatasetPreview {
   rows: Record<string, unknown>[]
 }
 
+export interface QueryResults {
+  columns: string[]
+  rows: Record<string, unknown>[]
+  row_count: number
+}
+
+export interface AIAnalystUnanswerableResponse {
+  dataset_id: string
+  question: string
+  answerable: false
+  reason: string
+  generated_sql: null
+  sql_explanation: null
+  results: null
+}
+
+export interface AIAnalystAnswerableResponse {
+  dataset_id: string
+  question: string
+  answerable: true
+  reason: null
+  generated_sql: string
+  sql_explanation: string
+  answer: string | null
+  key_insights: string[]
+  interpretation_status: 'completed' | 'failed'
+  interpretation_error: string | null
+  results: QueryResults
+}
+
+export type AIAnalystResponse =
+  | AIAnalystUnanswerableResponse
+  | AIAnalystAnswerableResponse
+
+export interface InvestigationFinding {
+  step_id: string
+  objective: string
+  sql: string | null
+  explanation: string | null
+  results: QueryResults | null
+}
+
+export interface IncompleteInvestigationStep {
+  step_id: string
+  objective: string
+  status: 'failed' | 'not_attempted'
+  reason: string | null
+}
+
+export interface InvestigationReport {
+  investigation_title: string
+  status:
+    | 'completed'
+    | 'partially_completed'
+    | 'failed'
+    | 'unanswerable'
+  summary: string
+  steps_completed: number
+  steps_failed: number
+  steps_not_attempted: number
+  findings: InvestigationFinding[]
+  incomplete_steps: IncompleteInvestigationStep[]
+  limitations: string[]
+  reason: string | null
+  generated_at: string | null
+}
+
+export interface InvestigationResponse {
+  dataset_id: string
+  question: string
+  investigation: InvestigationReport
+}
+
+
 export interface MissingValueIssue {
   column: string
   missing_count: number
@@ -378,9 +452,8 @@ getEDA: (id: string) =>
       `/datasets/${id}`,
       { method: 'DELETE' }
     ),
-
-  askQuestion: (id: string, question: string) =>
-    request<Record<string, unknown>>(
+    askQuestion: (id: string, question: string) =>
+    request<AIAnalystResponse>(
       `/datasets/${id}/ask`,
       {
         method: 'POST',
@@ -390,7 +463,7 @@ getEDA: (id: string) =>
     ),
 
   investigate: (id: string, question: string) =>
-    request<Record<string, unknown>>(
+    request<InvestigationResponse>(
       `/datasets/${id}/investigate`,
       {
         method: 'POST',
@@ -398,4 +471,4 @@ getEDA: (id: string) =>
         body: JSON.stringify({ question }),
       }
     ),
-}
+  }

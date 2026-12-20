@@ -18,7 +18,7 @@ const navigation = [
   { name: 'Insights', path: '/insights', icon: Lightbulb },
   {
   name: 'Exploratory Data Analysis',
-  path: '/datasets',
+  path: '/eda',
   icon: ChartNoAxesCombined,
 },
 ]
