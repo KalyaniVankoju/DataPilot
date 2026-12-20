@@ -12,8 +12,9 @@ import {
   ShieldCheck,
   FileSearch,
   RefreshCw,
+  Download,
 } from 'lucide-react'
-
+import { jsPDF } from 'jspdf'
 import { api } from '../services/api'
 
 import type {
@@ -192,33 +193,309 @@ function RecommendationCard({
   )
 }
 
+function exportInsightsPDF(
+  report: AIInsightsReport,
+  dataset: Dataset
+) {
+  const pdf = new jsPDF()
+  const pageWidth = pdf.internal.pageSize.getWidth()
+  const pageHeight = pdf.internal.pageSize.getHeight()
+
+  const margin = 18
+  const contentWidth = pageWidth - margin * 2
+  const bottomMargin = 20
+  const topMargin = 20
+  const lineHeight = 4.5
+
+  let y = topMargin
+
+  type ParagraphItem = {
+    text: string
+    gapAfter?: number
+    fontStyle?: 'normal' | 'bold'
+    fontSize?: number
+  }
+
+  function addPageIfNeeded(height = 12) {
+    if (y + height > pageHeight - bottomMargin) {
+      pdf.addPage()
+      y = topMargin
+    }
+  }
+
+  function addTitle(text: string, followingSpace = 28) {
+    addPageIfNeeded(followingSpace + 12)
+
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(13)
+    pdf.setTextColor(30, 64, 175)
+    pdf.text(text, margin, y)
+
+    y += 3
+
+    pdf.setDrawColor(220, 225, 235)
+    pdf.setLineWidth(0.3)
+    pdf.line(margin, y, pageWidth - margin, y)
+
+    y += 6
+  }
+
+  function addParagraph(
+    text: string,
+    gapAfter = 2,
+    fontStyle: 'normal' | 'bold' = 'normal',
+    fontSize = 9
+  ) {
+    pdf.setFont('helvetica', fontStyle)
+    pdf.setFontSize(fontSize)
+    pdf.setTextColor(55, 65, 81)
+
+    const lines = pdf.splitTextToSize(text, contentWidth)
+    const blockHeight = lines.length * lineHeight + gapAfter
+
+    addPageIfNeeded(blockHeight)
+
+    for (const line of lines) {
+      pdf.text(line, margin, y)
+      y += lineHeight
+    }
+
+    y += gapAfter
+  }
+
+  // Keeps related paragraphs together whenever they fit on one page.
+  function addParagraphGroup(items: ParagraphItem[]) {
+    const prepared = items.map((item) => {
+      const fontStyle = item.fontStyle ?? 'normal'
+      const fontSize = item.fontSize ?? 9
+
+      pdf.setFont('helvetica', fontStyle)
+      pdf.setFontSize(fontSize)
+
+      const lines = pdf.splitTextToSize(item.text, contentWidth)
+
+      return {
+        ...item,
+        lines,
+        height: lines.length * lineHeight + (item.gapAfter ?? 1.5),
+      }
+    })
+
+    const totalHeight = prepared.reduce(
+      (total, item) => total + item.height,
+      0
+    )
+
+    addPageIfNeeded(totalHeight)
+
+    for (const item of prepared) {
+      pdf.setFont('helvetica', item.fontStyle ?? 'normal')
+      pdf.setFontSize(item.fontSize ?? 9)
+      pdf.setTextColor(55, 65, 81)
+
+      for (const line of item.lines) {
+        pdf.text(line, margin, y)
+        y += lineHeight
+      }
+
+      y += item.gapAfter ?? 1.5
+    }
+  }
+
+  function addInsightSection(
+    title: string,
+    insights: DatasetInsight[]
+  ) {
+    if (!insights.length) return
+
+    addTitle(title, 75)
+
+    insights.forEach((insight, index) => {
+      addParagraphGroup([
+        {
+          text: `${index + 1}. ${insight.title}`,
+          fontStyle: 'bold',
+          fontSize: 10,
+          gapAfter: 2,
+        },
+        {
+          text: `Category: ${insight.category}`,
+        },
+        {
+          text: `Columns: ${insight.columns.join(', ')}`,
+        },
+        {
+          text: `Finding: ${insight.finding}`,
+        },
+        {
+          text: `Evidence: ${insight.evidence}`,
+        },
+        {
+          text: `Significance: ${insight.significance}`,
+          gapAfter: 5,
+        },
+      ])
+    })
+  }
+
+  // Report header
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(21)
+  pdf.setTextColor(30, 64, 175)
+  pdf.text('DataPilot', margin, y)
+
+  y += 9
+
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(12)
+  pdf.setTextColor(55, 65, 81)
+  pdf.text('AI Analysis Report', margin, y)
+
+  y += 5
+
+  pdf.setDrawColor(190, 200, 215)
+  pdf.setLineWidth(0.5)
+  pdf.line(margin, y, pageWidth - margin, y)
+
+  y += 9
+
+  // Dataset information
+  addTitle('Dataset Overview', 35)
+
+  addParagraphGroup([
+    { text: `Filename: ${dataset.filename}` },
+    { text: `Rows: ${dataset.row_count}` },
+    { text: `Columns: ${dataset.column_count}` },
+    { text: `Dataset ID: ${dataset.dataset_id}` },
+    {
+      text: `Generated: ${new Date().toLocaleString()}`,
+      gapAfter: 3,
+    },
+  ])
+
+  // Executive summary
+  addTitle('Executive Summary', 25)
+  addParagraph(report.executive_summary, 3)
+
+  // Statistical validation
+  addTitle('Statistical Validation', 30)
+
+  addParagraph(
+    `Status: ${report.statistical_validation.valid ? 'PASSED' : 'FAILED'}`,
+    2,
+    'bold'
+  )
+
+  report.statistical_validation.checks.forEach((check) => {
+    addParagraph(
+      `${check.check}: ${check.passed ? 'Passed' : 'Failed'}`,
+      1
+    )
+  })
+
+  report.statistical_validation.issues.forEach((issue) => {
+    addParagraph(`Issue: ${issue}`, 1)
+  })
+
+  // Insight sections
+  addInsightSection('Key Findings', report.key_findings)
+
+  addInsightSection(
+    'Relationship Insights',
+    report.relationship_insights
+  )
+
+  addInsightSection(
+    'Distribution Insights',
+    report.distribution_insights
+  )
+
+  addInsightSection(
+    'Anomaly Observations',
+    report.anomaly_observations
+  )
+
+  // Recommendations
+  if (report.recommendations.length) {
+    addTitle('Actionable Recommendations', 30)
+
+    report.recommendations.forEach((recommendation, index) => {
+      addParagraphGroup([
+        {
+          text: `${index + 1}. [${recommendation.priority}] ${recommendation.recommendation}`,
+          fontStyle: 'bold',
+          fontSize: 10,
+          gapAfter: 2,
+        },
+        {
+          text: `Rationale: ${recommendation.rationale}`,
+          gapAfter: 5,
+        },
+      ])
+    })
+  }
+
+  // Limitations
+  if (report.limitations.length) {
+    addTitle('Analysis Limitations', 25)
+
+    report.limitations.forEach((limitation, index) => {
+      addParagraph(`${index + 1}. ${limitation}`, 2)
+    })
+  }
+
+  // Page numbering
+  const totalPages = pdf.getNumberOfPages()
+
+  for (let page = 1; page <= totalPages; page++) {
+    pdf.setPage(page)
+
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(8)
+    pdf.setTextColor(120, 120, 120)
+
+    pdf.text(
+      `DataPilot | Page ${page} of ${totalPages}`,
+      pageWidth / 2,
+      pageHeight - 10,
+      { align: 'center' }
+    )
+  }
+
+  const safeFilename = dataset.filename
+    .replace(/\.[^/.]+$/, '')
+    .replace(/[^a-z0-9-_]/gi, '_')
+
+  pdf.save(`${safeFilename}_analysis_report.pdf`)
+}
+
+
 export default function Insights() {
   const [datasets, setDatasets] = useState<Dataset[]>([])
   const [selectedDataset, setSelectedDataset] = useState('')
   const [report, setReport] = useState<AIInsightsReport | null>(null)
-
   const [loadingDatasets, setLoadingDatasets] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    async function loadDatasets() {
+    const loadDatasets = async () => {
       try {
         const response = await api.getDatasets()
         setDatasets(response.datasets)
-      } catch {
+      } catch (err) {
         setError(
-          'Unable to load datasets. Please check the backend connection.'
+          err instanceof Error ? err.message : 'Failed to load datasets.'
         )
       } finally {
         setLoadingDatasets(false)
       }
     }
 
-    loadDatasets()
+    void loadDatasets()
   }, [])
 
-  async function handleGenerate() {
+  const handleGenerate = async () => {
     if (!selectedDataset) {
       setError('Please select a dataset first.')
       return
@@ -233,13 +510,68 @@ export default function Insights() {
       setReport(result)
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to generate AI insights. Please try again.'
+        err instanceof Error ? err.message : 'Failed to generate AI insights.'
       )
     } finally {
       setGenerating(false)
     }
+  }
+
+  const handleExportJSON = () => {
+    if (!report) return
+
+    const dataset = datasets.find(
+      (item) => item.dataset_id === selectedDataset
+    )
+
+    if (!dataset) {
+      setError('Could not find the selected dataset.')
+      return
+    }
+
+    const exportData = {
+      report_type: 'DataPilot AI Analysis Report',
+      dataset: {
+        dataset_id: dataset.dataset_id,
+        filename: dataset.filename,
+        row_count: dataset.row_count,
+        column_count: dataset.column_count,
+      },
+      exported_at: new Date().toISOString(),
+      ai_insights: report,
+    }
+
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], {
+      type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+
+    const safeFilename = dataset.filename
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-z0-9-_]/gi, '_')
+
+    link.href = url
+    link.download = `${safeFilename}_analysis_report.json`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const handleExportPDF = () => {
+    if (!report) return
+
+    const dataset = datasets.find(
+      (item) => item.dataset_id === selectedDataset
+    )
+
+    if (!dataset) {
+      setError('Could not find the selected dataset.')
+      return
+    }
+
+    exportInsightsPDF(report, dataset)
   }
 
   return (
@@ -380,7 +712,23 @@ export default function Insights() {
       {/* Generated Report */}
       {report && !generating && (
         <div className="space-y-8">
+<div className="flex flex-wrap justify-end gap-3">
+  <button
+    onClick={handleExportJSON}
+    className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-blue-500 hover:bg-slate-800"
+  >
+    <Download size={17} />
+    Export JSON
+  </button>
 
+  <button
+    onClick={handleExportPDF}
+    className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+  >
+    <Download size={17} />
+    Export PDF
+  </button>
+</div>
           {/* Executive Summary */}
           <section className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-6">
             <div className="mb-3 flex items-center gap-2 text-blue-400">
