@@ -8,6 +8,7 @@ import DatasetProfile from './pages/DatasetProfile'
 import Investigations from './pages/Investigations'
 import Insights from './pages/Insights'
 import DataQuality from './pages/DataQuality'
+import EDAWorkspace from './pages/EDAWorkspace'
 import EDA from './pages/EDA'
 function App() {
   return (
@@ -18,6 +19,7 @@ function App() {
   path="/datasets/:datasetId/eda"
   element={<EDA />}
 />
+<Route path="/eda" element={<EDAWorkspace />} />
           <Route path="/" element={<Dashboard />} />
           <Route path="/datasets" element={<Datasets />} />
           <Route

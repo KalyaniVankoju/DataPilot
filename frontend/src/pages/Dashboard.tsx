@@ -8,6 +8,8 @@ import {
   Upload,
   ArrowRight,
   AlertCircle,
+  Search,
+  Lightbulb,
 } from 'lucide-react'
 import { api, type Dataset } from '../services/api'
 
@@ -17,35 +19,25 @@ export default function Dashboard() {
   const [datasets, setDatasets] = useState<Dataset[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [backendStatus, setBackendStatus] = useState('Checking')
-
-  useEffect(() => {
-    async function loadDashboard() {
-      try {
-        const [health, response] = await Promise.all([
-          api.health(),
-          api.getDatasets(5, 0),
-        ])
-
-        setBackendStatus(
-          health.status === 'ok' ? 'Connected' : 'Disconnected'
-        )
-
-        setDatasets(response.datasets)
-      } catch (err) {
-        setBackendStatus('Disconnected')
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load dashboard data.'
-        )
-      } finally {
-        setLoading(false)
-      }
+useEffect(() => {
+  async function loadDashboard() {
+    try {
+      const response = await api.getDatasets(5, 0)
+      setDatasets(response.datasets)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load dashboard data.'
+      )
+    } finally {
+      setLoading(false)
     }
+  }
 
-    loadDashboard()
-  }, [])
+  loadDashboard()
+}, [])
+
 
   const totalRows = datasets.reduce(
     (total, dataset) => total + dataset.row_count,
@@ -82,7 +74,7 @@ export default function Dashboard() {
       <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
 
         <StatCard
-          label="Total Datasets"
+          label="Recent Datasets"
           value={loading ? '...' : datasets.length}
           icon={<Database size={21} />}
           color="text-indigo-400"
@@ -94,16 +86,7 @@ export default function Dashboard() {
           icon={<Rows3 size={21} />}
           color="text-cyan-400"
         />
-
-        <StatCard
-          label="Backend Status"
-          value={backendStatus}
-          icon={<Activity size={21} />}
-          color="text-emerald-400"
-        />
-
-      </section>
-
+    </section>
       {/* Recent datasets */}
       <section className="overflow-hidden rounded-2xl border border-[#253047] bg-[#111827]">
 
@@ -165,9 +148,11 @@ export default function Dashboard() {
               <tbody>
                 {datasets.map((dataset) => (
                   <tr
-                    key={dataset.dataset_id}
-                    className="border-t border-[#253047] transition hover:bg-[#182235]"
-                  >
+  key={dataset.dataset_id}
+  onClick={() => navigate(`/datasets/${dataset.dataset_id}`)}
+  title={`Open ${dataset.filename}`}
+  className="cursor-pointer border-t border-[#253047] transition hover:bg-[#182235]"
+>
                     <td className="px-6 py-4 font-medium text-white">
                       {dataset.filename}
                     </td>
@@ -203,6 +188,76 @@ export default function Dashboard() {
         </div>
 
       </section>
+
+{/* Analysis workspace shortcuts */}
+<section>
+  <div className="mb-4">
+    <h2 className="text-lg font-semibold text-white">
+      Analysis Workspace
+    </h2>
+    <p className="mt-1 text-sm text-gray-500">
+      Continue exploring your data with DataPilot's analysis tools.
+    </p>
+  </div>
+
+  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {[
+      {
+        title: 'AI Analyst',
+        description: 'Ask natural-language questions about your data.',
+        path: '/analyst',
+        icon: Activity,
+      },
+      {
+        title: 'Investigations',
+        description: 'Run structured, multi-step data investigations.',
+        path: '/investigations',
+        icon: Search,
+      },
+      {
+        title: 'AI Insights',
+        description: 'Discover findings and actionable recommendations.',
+        path: '/insights',
+        icon: Lightbulb,
+      },
+     {
+  title: 'Exploratory Analysis',
+  description: 'Select a dataset to explore distributions, statistics and relationships.',
+  path: '/datasets',
+  icon: Rows3,
+},
+    ].map((item) => {
+      const Icon = item.icon
+
+      return (
+        <button
+          key={item.path}
+          onClick={() => navigate(item.path)}
+          className="group rounded-xl border border-[#253047] bg-[#111827] p-5 text-left transition hover:border-indigo-500/50 hover:bg-[#182235]"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <div className="rounded-lg bg-indigo-500/10 p-2.5 text-indigo-400">
+              <Icon size={20} />
+            </div>
+
+            <ArrowRight
+              size={17}
+              className="text-gray-600 transition group-hover:translate-x-1 group-hover:text-indigo-400"
+            />
+          </div>
+
+          <h3 className="font-semibold text-white">
+            {item.title}
+          </h3>
+
+          <p className="mt-2 text-xs leading-5 text-gray-500">
+            {item.description}
+          </p>
+        </button>
+      )
+    })}
+  </div>
+</section>
 
       <footer className="text-center text-xs text-gray-600">
         DataPilot · Autonomous AI Data Analyst

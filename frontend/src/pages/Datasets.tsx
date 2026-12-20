@@ -16,7 +16,6 @@ import {
   Trash2,
   ScanSearch,
   ShieldCheck,
-  ChartNoAxesCombined,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api, type Dataset } from '../services/api'
@@ -621,13 +620,6 @@ export default function Datasets() {
 >
   <ShieldCheck size={15} />
   Quality
-</Link>
-<Link
-  to={`/datasets/${dataset.dataset_id}/eda`}
-  className="inline-flex items-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-xs font-medium text-purple-300 transition hover:bg-purple-500/20"
->
-  <ChartNoAxesCombined size={15} />
-  Explore EDA
 </Link>
 
 
