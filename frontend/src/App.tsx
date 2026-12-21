@@ -1,6 +1,9 @@
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
+
 import AppLayout from './layouts/AppLayout'
+import ProtectedRoute from './components/ProtectedRoute'
+
 import Dashboard from './pages/Dashboard'
 import Datasets from './pages/Datasets'
 import AIAnalyst from './pages/AIAnalyst'
@@ -10,29 +13,40 @@ import Insights from './pages/Insights'
 import DataQuality from './pages/DataQuality'
 import EDAWorkspace from './pages/EDAWorkspace'
 import EDA from './pages/EDA'
+
+import Login from './pages/Login'
+import Register from './pages/Register'
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AppLayout />}>
-        <Route
-  path="/datasets/:datasetId/eda"
-  element={<EDA />}
-/>
-<Route path="/eda" element={<EDAWorkspace />} />
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/datasets" element={<Datasets />} />
-          <Route
-            path="/datasets/:datasetId/profile"
-            element={<DatasetProfile />}
-          />
-          <Route
-  path="/datasets/:datasetId/quality"
-  element={<DataQuality />}
-/>
-          <Route path="/analyst" element={<AIAnalyst />} />
-          <Route path="/investigations" element={<Investigations />} />
-          <Route path="/insights" element={<Insights />} />
+        {/* Public routes */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+
+        {/* Protected application routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/datasets" element={<Datasets />} />
+            <Route
+              path="/datasets/:datasetId/profile"
+              element={<DatasetProfile />}
+            />
+            <Route
+              path="/datasets/:datasetId/quality"
+              element={<DataQuality />}
+            />
+            <Route
+              path="/datasets/:datasetId/eda"
+              element={<EDA />}
+            />
+            <Route path="/eda" element={<EDAWorkspace />} />
+            <Route path="/analyst" element={<AIAnalyst />} />
+            <Route path="/investigations" element={<Investigations />} />
+            <Route path="/insights" element={<Insights />} />
+          </Route>
         </Route>
       </Routes>
     </BrowserRouter>

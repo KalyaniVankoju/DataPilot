@@ -1,5 +1,21 @@
 
 const API_BASE_URL = 'http://127.0.0.1:8000'
+export interface AuthUser {
+  user_id: string
+  username: string
+  email: string
+}
+
+export interface AuthResponse {
+  access_token: string
+  token_type: string
+  user: AuthUser
+}
+
+export interface RegistrationStartResponse {
+  message: string
+  email: string
+}
 
 export interface Dataset {
   dataset_id: string
@@ -384,7 +400,18 @@ async function request<T>(
   endpoint: string,
   options?: RequestInit
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, options)
+  const token = localStorage.getItem('datapilot_token')
+
+  const headers = new Headers(options?.headers)
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+  })
 
   if (!response.ok) {
     let message = 'Something went wrong'
@@ -415,6 +442,36 @@ generateAIInsights: (id: string) =>
     `/datasets/${id}/insights`,
     { method: 'POST' }
   ),
+  register: (username: string, email: string, password: string) =>
+  request<RegistrationStartResponse>('/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, email, password }),
+  }),
+
+verifyEmail: (email: string, otp: string) =>
+  request<AuthResponse>('/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, otp }),
+  }),
+
+resendVerification: (email: string) =>
+  request<RegistrationStartResponse>('/auth/resend-verification', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  }),
+
+  login: (email: string, password: string) =>
+    request<AuthResponse>('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    }),
+
+  getCurrentUser: () =>
+    request<AuthUser>('/auth/me'),
   getDataset: (id: string) =>
     request<DatasetDetails>(`/datasets/${id}`),
 getEDA: (id: string) =>
