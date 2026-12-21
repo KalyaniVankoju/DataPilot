@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api, type Dataset } from '../services/api'
+
 interface PreviewData {
   columns: string[]
   rows: Record<string, unknown>[]
@@ -267,82 +268,77 @@ export default function Datasets() {
   }
 
   return (
-    <div className="space-y-7 p-6 md:p-8">
+    <div className="space-y-6 px-5 py-6 md:px-8 md:py-7">
 
       {/* Page heading */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-
+      <section className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-white">
             Datasets
           </h1>
 
-          <p className="mt-1 text-sm text-gray-400">
+          <p className="mt-1 text-xs text-gray-400">
             Manage, explore and analyze your uploaded datasets.
           </p>
         </div>
 
-        <div className="flex gap-3">
-
+        <div className="flex gap-2.5">
           <button
             onClick={() => {
               setUploadError('')
               setUploadSuccess('')
               setShowUpload(true)
             }}
-            className="flex items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-600"
+            className="flex items-center gap-2 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-indigo-600"
           >
-            <Upload size={16} />
+            <Upload size={15} />
             Upload CSV
           </button>
 
           <button
             onClick={loadDatasets}
             disabled={loading}
-            className="flex items-center gap-2 rounded-lg border border-[#253047] bg-[#111827] px-4 py-2.5 text-sm text-gray-300 transition hover:bg-[#182235] disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg border border-[#253047] bg-[#111827] px-3.5 py-2 text-xs text-gray-300 transition hover:bg-[#182235] disabled:opacity-50"
           >
             <RefreshCw
-              size={16}
+              size={14}
               className={loading ? 'animate-spin' : ''}
             />
             Refresh
           </button>
-
         </div>
-      </div>
+      </section>
 
       {/* Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard
           label="Total Datasets"
-          value={datasets.length}
-          icon={<Database size={19} />}
+          value={loading ? '...' : datasets.length}
+          icon={<Database size={18} />}
         />
 
         <StatCard
           label="Total Records"
-          value={totalRows.toLocaleString()}
-          icon={<Rows3 size={19} />}
+          value={loading ? '...' : totalRows.toLocaleString()}
+          icon={<Rows3 size={18} />}
         />
 
         <StatCard
           label="Total Columns"
-          value={totalColumns.toLocaleString()}
-          icon={<Columns3 size={19} />}
+          value={loading ? '...' : totalColumns.toLocaleString()}
+          icon={<Columns3 size={18} />}
         />
-
-      </div>
+      </section>
 
       {/* Success messages */}
       {uploadSuccess && (
-        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
           {uploadSuccess}
         </div>
       )}
 
       {deleteSuccess && (
-        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
           {deleteSuccess}
         </div>
       )}
@@ -350,17 +346,15 @@ export default function Datasets() {
       {/* Upload dialog */}
       {showUpload && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-xl border border-[#253047] bg-[#111827] shadow-2xl">
 
-          <div className="w-full max-w-lg rounded-2xl border border-[#253047] bg-[#111827] shadow-2xl">
-
-            <div className="flex items-center justify-between border-b border-[#253047] p-5">
-
+            <div className="flex items-center justify-between border-b border-[#253047] px-5 py-4">
               <div>
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="text-base font-semibold text-white">
                   Upload Dataset
                 </h2>
 
-                <p className="mt-1 text-sm text-gray-400">
+                <p className="mt-1 text-xs text-gray-400">
                   Import a CSV file into your workspace.
                 </p>
               </div>
@@ -374,29 +368,27 @@ export default function Datasets() {
                   }
                 }}
                 disabled={uploading}
-                className="rounded-lg p-2 text-gray-400 hover:bg-[#253047] hover:text-white"
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-[#253047] hover:text-white"
               >
-                <X size={19} />
+                <X size={18} />
               </button>
-
             </div>
 
-            <div className="space-y-5 p-5">
-
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#394663] bg-[#0b0f19] p-8 text-center transition hover:border-indigo-500">
+            <div className="space-y-4 p-4">
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#394663] bg-[#0b0f19] p-6 text-center transition hover:border-indigo-500">
 
                 <FileSpreadsheet
-                  size={35}
+                  size={29}
                   className="mb-3 text-indigo-400"
                 />
 
-                <p className="text-sm font-medium text-white">
+                <p className="text-xs font-medium text-white">
                   {selectedFile
                     ? selectedFile.name
                     : 'Choose a CSV file'}
                 </p>
 
-                <p className="mt-2 text-xs text-gray-500">
+                <p className="mt-2 text-[11px] text-gray-500">
                   Maximum file size: 50 MB
                 </p>
 
@@ -412,11 +404,9 @@ export default function Datasets() {
                     setUploadError('')
                   }}
                 />
-
               </label>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[#253047] p-4">
-
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[#253047] p-3">
                 <input
                   type="checkbox"
                   checked={hasHeader}
@@ -428,26 +418,24 @@ export default function Datasets() {
                 />
 
                 <div>
-                  <p className="text-sm font-medium text-gray-200">
+                  <p className="text-xs font-medium text-gray-200">
                     First row contains column headers
                   </p>
 
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-[11px] text-gray-500">
                     Uncheck this if your CSV contains data without column names.
                   </p>
                 </div>
-
               </label>
 
               {uploadError && (
-                <div className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
-                  <AlertCircle size={17} />
+                <div className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+                  <AlertCircle size={15} />
                   {uploadError}
                 </div>
               )}
 
-              <div className="flex justify-end gap-3">
-
+              <div className="flex justify-end gap-2.5">
                 <button
                   onClick={() => {
                     setShowUpload(false)
@@ -455,7 +443,7 @@ export default function Datasets() {
                     setUploadError('')
                   }}
                   disabled={uploading}
-                  className="rounded-lg border border-[#253047] px-4 py-2.5 text-sm text-gray-300 transition hover:bg-[#182235] disabled:opacity-50"
+                  className="rounded-lg border border-[#253047] px-3.5 py-2 text-xs text-gray-300 transition hover:bg-[#182235] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -463,26 +451,23 @@ export default function Datasets() {
                 <button
                   onClick={handleUpload}
                   disabled={!selectedFile || uploading}
-                  className="flex items-center gap-2 rounded-lg bg-indigo-500 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Upload size={16} />
+                  <Upload size={14} />
                   {uploading ? 'Uploading...' : 'Upload Dataset'}
                 </button>
-
               </div>
-
             </div>
           </div>
         </div>
       )}
 
       {/* Dataset list */}
-      <div className="overflow-hidden rounded-xl border border-[#253047] bg-[#111827]">
+      <section className="overflow-hidden rounded-xl border border-[#253047] bg-[#111827]">
 
-        <div className="flex flex-col justify-between gap-4 border-b border-[#253047] p-5 sm:flex-row sm:items-center">
-
+        <div className="flex flex-col justify-between gap-3 border-b border-[#253047] px-5 py-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-medium text-white">
+            <h2 className="text-sm font-semibold text-white">
               Your Datasets
             </h2>
 
@@ -491,10 +476,9 @@ export default function Datasets() {
             </p>
           </div>
 
-          <div className="relative w-full sm:w-72">
-
+          <div className="relative w-full sm:w-64">
             <Search
-              size={16}
+              size={15}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
             />
 
@@ -503,70 +487,62 @@ export default function Datasets() {
               placeholder="Search datasets..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="w-full rounded-lg border border-[#253047] bg-[#0b0f19] py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-indigo-500"
+              className="w-full rounded-lg border border-[#253047] bg-[#0b0f19] py-2 pl-9 pr-3 text-xs text-white outline-none placeholder:text-gray-600 focus:border-indigo-500"
             />
-
           </div>
         </div>
 
         {error && (
-          <div className="m-5 flex items-center gap-3 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
-            <AlertCircle size={18} />
+          <div className="m-5 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+            <AlertCircle size={15} />
             <span>{error}</span>
           </div>
         )}
 
         {loading ? (
-          <div className="p-12 text-center text-sm text-gray-400">
+          <div className="p-9 text-center text-xs text-gray-400">
             Loading datasets...
           </div>
         ) : filteredDatasets.length === 0 ? (
-          <div className="p-12 text-center">
-
+          <div className="p-9 text-center">
             <Database
-              size={32}
+              size={28}
               className="mx-auto mb-3 text-gray-600"
             />
 
-            <p className="font-medium text-gray-300">
+            <p className="text-sm font-medium text-gray-300">
               {search ? 'No matching datasets' : 'No datasets yet'}
             </p>
 
-            <p className="mt-1 text-sm text-gray-500">
+            <p className="mt-1 text-xs text-gray-500">
               {search
                 ? 'Try a different search term.'
                 : 'Upload a CSV file to start analyzing your data.'}
             </p>
-
           </div>
         ) : (
           <div className="overflow-x-auto">
-
-            <table className="w-full text-left text-sm">
-
-              <thead className="border-b border-[#253047] bg-[#0b0f19]/60 text-xs uppercase tracking-wider text-gray-500">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#253047] bg-[#0b0f19]/60 text-[10px] uppercase tracking-wider text-gray-500">
                 <tr>
-                  <th className="px-5 py-4 font-medium">Dataset</th>
-                  <th className="px-5 py-4 font-medium">Records</th>
-                  <th className="px-5 py-4 font-medium">Columns</th>
-                  <th className="px-5 py-4 font-medium">Created</th>
-                  <th className="px-5 py-4 text-right font-medium">Actions</th>
+                  <th className="px-5 py-3 font-medium">Dataset</th>
+                  <th className="px-5 py-3 font-medium">Records</th>
+                  <th className="px-5 py-3 font-medium">Columns</th>
+                  <th className="px-5 py-3 font-medium">Created</th>
+                  <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
 
               <tbody className="divide-y divide-[#253047]">
-
                 {filteredDatasets.map((dataset) => (
                   <tr
                     key={dataset.dataset_id}
                     className="transition hover:bg-[#182235]/60"
                   >
-
-                    <td className="px-5 py-4">
+                    <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
-
-                        <div className="rounded-lg bg-indigo-500/10 p-2 text-indigo-400">
-                          <Database size={17} />
+                        <div className="rounded-lg bg-indigo-500/10 p-1.5 text-indigo-400">
+                          <Database size={16} />
                         </div>
 
                         <div>
@@ -574,54 +550,51 @@ export default function Datasets() {
                             {dataset.filename}
                           </p>
 
-                          <p className="mt-0.5 text-xs text-gray-500">
+                          <p className="mt-0.5 text-[10px] text-gray-500">
                             {dataset.dataset_id.slice(0, 12)}...
                           </p>
                         </div>
-
                       </div>
                     </td>
 
-                    <td className="px-5 py-4 text-gray-300">
+                    <td className="px-5 py-3 text-gray-300">
                       {dataset.row_count.toLocaleString()}
                     </td>
 
-                    <td className="px-5 py-4 text-gray-300">
+                    <td className="px-5 py-3 text-gray-300">
                       {dataset.column_count}
                     </td>
 
-                    <td className="px-5 py-4 text-gray-400">
+                    <td className="px-5 py-3 text-gray-400">
                       {new Date(dataset.created_at).toLocaleDateString()}
                     </td>
 
-                    <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="px-5 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
 
                         <button
                           onClick={() => openPreview(dataset)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 transition hover:bg-indigo-500/20"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] font-medium text-indigo-300 transition hover:bg-indigo-500/20"
                         >
-                          <Eye size={15} />
+                          <Eye size={13} />
                           View
                         </button>
 
+                        <Link
+                          to={`/datasets/${dataset.dataset_id}/profile`}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                        >
+                          <ScanSearch size={13} />
+                          Profile
+                        </Link>
 
-<Link
-  to={`/datasets/${dataset.dataset_id}/profile`}
-  className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
->
-  <ScanSearch size={15} />
-  Profile
-</Link>
-
-<Link
-  to={`/datasets/${dataset.dataset_id}/quality`}
-  className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition hover:bg-amber-500/20"
->
-  <ShieldCheck size={15} />
-  Quality
-</Link>
-
+                        <Link
+                          to={`/datasets/${dataset.dataset_id}/quality`}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-300 transition hover:bg-amber-500/20"
+                        >
+                          <ShieldCheck size={13} />
+                          Quality
+                        </Link>
 
                         <button
                           onClick={() => {
@@ -629,58 +602,50 @@ export default function Datasets() {
                             setDeleteError('')
                             setDeleteSuccess('')
                           }}
-                          className="inline-flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-medium text-red-300 transition hover:bg-red-500/20"
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={13} />
                           Delete
                         </button>
 
                       </div>
                     </td>
-
                   </tr>
                 ))}
-
               </tbody>
-
             </table>
           </div>
         )}
-
-      </div>
+      </section>
 
       {/* Dataset preview dialog */}
       {previewDataset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6">
-
-          <div className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#253047] bg-[#111827] shadow-2xl">
+          <div className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-[#253047] bg-[#111827] shadow-2xl">
 
             {/* Preview header */}
-            <div className="flex items-center justify-between border-b border-[#253047] p-5">
-
+            <div className="flex items-center justify-between border-b border-[#253047] px-5 py-3">
               <div className="min-w-0">
-                <h2 className="truncate text-lg font-semibold text-white">
+                <h2 className="truncate text-base font-semibold text-white">
                   {previewDataset.filename}
                 </h2>
 
-                <p className="mt-1 text-sm text-gray-400">
+                <p className="mt-1 text-xs text-gray-400">
                   Dataset preview · {previewDataset.row_count.toLocaleString()} records · {previewDataset.column_count} columns
                 </p>
               </div>
 
               <button
                 onClick={closePreview}
-                className="ml-3 rounded-lg p-2 text-gray-400 transition hover:bg-[#253047] hover:text-white"
+                className="ml-3 rounded-lg p-1.5 text-gray-400 transition hover:bg-[#253047] hover:text-white"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
-
             </div>
 
             {/* Preview controls */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#253047] p-4">
-
-              <div className="flex items-center gap-2 text-sm text-gray-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#253047] px-5 py-3">
+              <div className="flex items-center gap-2 text-xs text-gray-400">
                 <span>Rows per page</span>
 
                 <select
@@ -699,7 +664,7 @@ export default function Datasets() {
                       )
                     }
                   }}
-                  className="rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
+                  className="rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-1.5 text-xs text-white outline-none focus:border-indigo-500"
                 >
                   <option value={10}>10</option>
                   <option value={25}>25</option>
@@ -708,35 +673,32 @@ export default function Datasets() {
                 </select>
               </div>
 
-              <span className="text-xs text-gray-500">
+              <span className="text-[11px] text-gray-500">
                 {previewDataset.row_count.toLocaleString()} total records
               </span>
-
             </div>
 
             {/* Preview table */}
             <div className="min-h-0 flex-1 overflow-auto">
-
               {previewLoading ? (
-                <div className="p-12 text-center text-sm text-gray-400">
+                <div className="p-10 text-center text-xs text-gray-400">
                   Loading dataset preview...
                 </div>
               ) : previewError ? (
-                <div className="m-5 flex items-center gap-3 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
-                  <AlertCircle size={18} />
+                <div className="m-5 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+                  <AlertCircle size={15} />
                   {previewError}
                 </div>
               ) : previewData && previewData.columns.length > 0 ? (
-                <table className="w-full min-w-max text-left text-sm">
-
-                  <thead className="sticky top-0 border-b border-[#253047] bg-[#0b0f19] text-xs uppercase tracking-wider text-gray-400">
+                <table className="w-full min-w-max text-left text-xs">
+                  <thead className="sticky top-0 border-b border-[#253047] bg-[#0b0f19] text-[10px] uppercase tracking-wider text-gray-400">
                     <tr>
-                      <th className="px-4 py-3 font-medium">#</th>
+                      <th className="px-4 py-2.5 font-medium">#</th>
 
                       {previewData.columns.map((column) => (
                         <th
                           key={column}
-                          className="px-4 py-3 font-medium"
+                          className="px-4 py-2.5 font-medium"
                         >
                           {column}
                         </th>
@@ -745,45 +707,38 @@ export default function Datasets() {
                   </thead>
 
                   <tbody className="divide-y divide-[#253047]">
-
                     {previewData.rows.map((row, index) => (
                       <tr
                         key={previewOffset + index}
                         className="transition hover:bg-[#182235]/60"
                       >
-
-                        <td className="px-4 py-3 text-gray-500">
+                        <td className="px-4 py-2.5 text-gray-500">
                           {previewOffset + index + 1}
                         </td>
 
                         {previewData.columns.map((column) => (
                           <td
                             key={column}
-                            className="max-w-xs truncate px-4 py-3 text-gray-300"
+                            className="max-w-xs truncate px-4 py-2.5 text-gray-300"
                             title={formatCellValue(row[column])}
                           >
                             {formatCellValue(row[column])}
                           </td>
                         ))}
-
                       </tr>
                     ))}
-
                   </tbody>
-
                 </table>
               ) : (
-                <div className="p-12 text-center text-sm text-gray-400">
+                <div className="p-10 text-center text-xs text-gray-400">
                   No records available in this preview.
                 </div>
               )}
-
             </div>
 
             {/* Pagination */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#253047] p-4">
-
-              <p className="text-xs text-gray-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#253047] px-5 py-3">
+              <p className="text-[11px] text-gray-400">
                 Showing{' '}
                 <span className="font-medium text-gray-200">
                   {previewStart}–{previewEnd}
@@ -795,9 +750,8 @@ export default function Datasets() {
                 {' '}records
               </p>
 
-              <div className="flex items-center gap-3">
-
-                <span className="text-xs text-gray-400">
+              <div className="flex items-center gap-2.5">
+                <span className="text-[11px] text-gray-400">
                   Page {currentPreviewPage} of {totalPreviewPages}
                 </span>
 
@@ -806,9 +760,9 @@ export default function Datasets() {
                     changePreviewPage(previewOffset - previewLimit)
                   }
                   disabled={previewOffset === 0 || previewLoading}
-                  className="flex items-center gap-1 rounded-lg border border-[#253047] px-3 py-2 text-xs text-gray-300 transition hover:bg-[#182235] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex items-center gap-1 rounded-lg border border-[#253047] px-2.5 py-1.5 text-[11px] text-gray-300 transition hover:bg-[#182235] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <ChevronLeft size={15} />
+                  <ChevronLeft size={13} />
                   Previous
                 </button>
 
@@ -820,15 +774,13 @@ export default function Datasets() {
                     previewOffset + previewLimit >= previewDataset.row_count ||
                     previewLoading
                   }
-                  className="flex items-center gap-1 rounded-lg border border-[#253047] px-3 py-2 text-xs text-gray-300 transition hover:bg-[#182235] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex items-center gap-1 rounded-lg border border-[#253047] px-2.5 py-1.5 text-[11px] text-gray-300 transition hover:bg-[#182235] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Next
-                  <ChevronRight size={15} />
+                  <ChevronRight size={13} />
                 </button>
-
               </div>
             </div>
-
           </div>
         </div>
       )}
@@ -836,22 +788,19 @@ export default function Datasets() {
       {/* Delete confirmation dialog */}
       {deleteTarget && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
-
-          <div className="w-full max-w-md rounded-2xl border border-[#253047] bg-[#111827] p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-xl border border-[#253047] bg-[#111827] p-5 shadow-2xl">
 
             <div className="mb-4 flex items-center gap-3">
-
-              <div className="rounded-lg bg-red-500/10 p-3 text-red-400">
-                <Trash2 size={22} />
+              <div className="rounded-lg bg-red-500/10 p-2.5 text-red-400">
+                <Trash2 size={19} />
               </div>
 
-              <h2 className="text-lg font-semibold text-white">
+              <h2 className="text-base font-semibold text-white">
                 Delete Dataset?
               </h2>
-
             </div>
 
-            <p className="text-sm leading-relaxed text-gray-400">
+            <p className="text-xs leading-relaxed text-gray-400">
               Are you sure you want to delete{' '}
               <span className="font-medium text-white">
                 {deleteTarget.filename}
@@ -860,14 +809,13 @@ export default function Datasets() {
             </p>
 
             {deleteError && (
-              <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
-                <AlertCircle size={17} />
+              <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">
+                <AlertCircle size={15} />
                 {deleteError}
               </div>
             )}
 
-            <div className="mt-6 flex justify-end gap-3">
-
+            <div className="mt-5 flex justify-end gap-2.5">
               <button
                 onClick={() => {
                   if (!deleting) {
@@ -876,7 +824,7 @@ export default function Datasets() {
                   }
                 }}
                 disabled={deleting}
-                className="rounded-lg border border-[#253047] px-4 py-2.5 text-sm text-gray-300 transition hover:bg-[#182235] disabled:opacity-50"
+                className="rounded-lg border border-[#253047] px-3.5 py-2 text-xs text-gray-300 transition hover:bg-[#182235] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -884,18 +832,15 @@ export default function Datasets() {
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="flex items-center gap-2 rounded-lg bg-red-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg bg-red-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Trash2 size={15} />
+                <Trash2 size={13} />
                 {deleting ? 'Deleting...' : 'Confirm Delete'}
               </button>
-
             </div>
-
           </div>
         </div>
       )}
-
     </div>
   )
 }
@@ -910,20 +855,18 @@ function StatCard({
   icon: React.ReactNode
 }) {
   return (
-    <div className="rounded-xl border border-[#253047] bg-[#111827] p-5">
+    <div className="rounded-xl border border-[#253047] bg-[#111827] px-4 py-3.5 transition hover:border-indigo-500/30">
+      <div className="mb-2.5 flex items-center justify-between">
+        <p className="text-xs text-gray-400">{label}</p>
 
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-gray-400">{label}</p>
-
-        <div className="rounded-lg bg-indigo-500/10 p-2 text-indigo-400">
+        <div className="rounded-lg bg-indigo-500/10 p-1.5 text-indigo-400">
           {icon}
         </div>
       </div>
 
-      <p className="text-2xl font-semibold text-white">
+      <p className="text-2xl font-bold tracking-tight text-white">
         {value}
       </p>
-
     </div>
   )
 }
