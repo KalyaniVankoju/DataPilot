@@ -1,6 +1,7 @@
 
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
+  User,
   LayoutDashboard,
   Database,
   Sparkles,
@@ -132,7 +133,20 @@ export default function AppLayout() {
             <div className="flex h-8 w-8 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/10 text-xs font-semibold text-indigo-300">
               {initials}
             </div>
-
+<NavLink
+  to="/account"
+  title="Account settings"
+  className={({ isActive }) =>
+    `flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+      isActive
+        ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300'
+        : 'border-[#253047] text-gray-400 hover:bg-[#182235] hover:text-white'
+    }`
+  }
+>
+  <User size={15} />
+  <span className="hidden sm:inline">Account</span>
+</NavLink>
             {/* Logout */}
             <button
               onClick={handleLogout}

@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
@@ -33,6 +32,20 @@ class LoginRequest(BaseModel):
         return value.strip().lower()
 
 
+class GoogleOAuthRequest(BaseModel):
+    credential: str = Field(min_length=1)
+
+    @field_validator("credential")
+    @classmethod
+    def validate_credential(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Google credential cannot be empty")
+
+        return value
+
+
 class UserResponse(BaseModel):
     user_id: str
     username: str
@@ -43,6 +56,7 @@ class AuthResponse(BaseModel):
     access_token: str
     token_type: str
     user: UserResponse
+
 
 class RegistrationStartResponse(BaseModel):
     message: str

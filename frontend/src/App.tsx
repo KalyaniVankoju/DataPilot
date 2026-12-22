@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
 import AppLayout from './layouts/AppLayout'
 import ProtectedRoute from './components/ProtectedRoute'
-
+import Account from './pages/Account'
 import Dashboard from './pages/Dashboard'
 import Datasets from './pages/Datasets'
 import AIAnalyst from './pages/AIAnalyst'
@@ -34,6 +34,7 @@ function App() {
               path="/datasets/:datasetId/profile"
               element={<DatasetProfile />}
             />
+            <Route path="/account" element={<Account />} />
             <Route
               path="/datasets/:datasetId/quality"
               element={<DataQuality />}

@@ -469,7 +469,21 @@ resendVerification: (email: string) =>
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     }),
+googleLogin: (credential: string) =>
+  request<AuthResponse>('/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential }),
+  }),
 
+googleLink: (credential: string) =>
+  request<{ message: string }>('/auth/google/link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential }),
+  }),
+  getGoogleStatus: () =>
+  request<{ connected: boolean }>('/auth/google/status'),
   getCurrentUser: () =>
     request<AuthUser>('/auth/me'),
   getDataset: (id: string) =>

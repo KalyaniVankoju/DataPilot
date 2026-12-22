@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Loader2, AlertCircle, Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react'
+import { GoogleLogin } from '@react-oauth/google'
+import {
+  Loader2,
+  AlertCircle,
+  Mail,
+  Lock,
+  ArrowRight,
+  Eye,
+  EyeOff,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AuthLayout from '../layouts/AuthLayout'
 
@@ -9,13 +18,14 @@ const inputClassName =
 
 export default function Login() {
   const navigate = useNavigate()
-  const { login } = useAuth()
+  const { login, googleLogin } = useAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false)
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -29,6 +39,24 @@ export default function Login() {
       setError(err instanceof Error ? err.message : 'Unable to log in. Try again.')
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  const handleGoogleSuccess = async (credential: string) => {
+    setError('')
+    setIsGoogleSubmitting(true)
+
+    try {
+      await googleLogin(credential)
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Google sign-in failed. Please try again.'
+      )
+    } finally {
+      setIsGoogleSubmitting(false)
     }
   }
 
@@ -111,7 +139,7 @@ export default function Login() {
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isGoogleSubmitting}
           className="group mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_-8px_rgba(37,99,235,0.6),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-8px_rgba(37,99,235,0.75),inset_0_1px_0_rgba(255,255,255,0.25)] hover:brightness-110 active:translate-y-0 disabled:pointer-events-none disabled:opacity-65"
         >
           {isSubmitting && <Loader2 size={18} className="animate-spin" />}
@@ -124,6 +152,42 @@ export default function Login() {
           )}
         </button>
       </form>
+
+      <div className="my-5 flex items-center gap-3">
+        <div className="h-px flex-1 bg-white/[0.08]" />
+        <span className="text-xs font-medium uppercase tracking-wider text-slate-500">
+          or continue with
+        </span>
+        <div className="h-px flex-1 bg-white/[0.08]" />
+      </div>
+
+      <div className="flex min-h-[42px] justify-center">
+        {isGoogleSubmitting ? (
+          <div className="flex items-center gap-2 text-sm text-slate-400">
+            <Loader2 size={17} className="animate-spin" />
+            Signing in with Google...
+          </div>
+        ) : (
+          <GoogleLogin
+            onSuccess={(response) => {
+              if (response.credential) {
+                void handleGoogleSuccess(response.credential)
+              } else {
+                setError('Google did not return a valid credential.')
+              }
+            }}
+            onError={() => {
+              setError('Google sign-in was unsuccessful. Please try again.')
+            }}
+            theme="filled_black"
+            shape="rectangular"
+            size="large"
+            text="continue_with"
+            width="320"
+            useOneTap={false}
+          />
+        )}
+      </div>
 
       <p className="mt-6 border-t border-white/[0.06] pt-5 text-center text-sm text-slate-400">
         Don&apos;t have an account?{' '}

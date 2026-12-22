@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -40,15 +41,56 @@ class User(Base):
         nullable=False,
     )
 
-    hashed_password: Mapped[str] = mapped_column(
+    hashed_password: Mapped[str | None] = mapped_column(
         String(255),
-        nullable=False,
+        nullable=True,
     )
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
         server_default=text("TRUE"),
+    )
+
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=True,
+    )
+
+
+class OAuthAccount(Base):
+    __tablename__ = "oauth_accounts"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "provider",
+            "provider_user_id",
+            name="uq_oauth_provider_user",
+        ),
+    )
+
+    oauth_account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    provider: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+    )
+
+    provider_user_id: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
     )
 
     created_at: Mapped[datetime | None] = mapped_column(
@@ -105,6 +147,7 @@ class Dataset(Base):
         server_default=text("CURRENT_TIMESTAMP"),
         nullable=True,
     )
+
 
 class PendingEmailVerification(Base):
     __tablename__ = "pending_email_verifications"
