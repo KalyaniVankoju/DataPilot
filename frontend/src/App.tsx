@@ -1,6 +1,6 @@
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
-
+import VisualExplorer from './pages/VisualExplorer'
 import AppLayout from './layouts/AppLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 import Account from './pages/Account'
@@ -28,6 +28,7 @@ function App() {
         {/* Protected application routes */}
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
+          <Route path="/visual-explorer" element={<VisualExplorer />} />
             <Route path="/" element={<Dashboard />} />
             <Route path="/datasets" element={<Datasets />} />
             <Route

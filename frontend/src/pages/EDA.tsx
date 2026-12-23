@@ -2,6 +2,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts'
+import {
   ArrowLeft,
   Activity,
   Rows3,
@@ -21,6 +30,7 @@ import {
   api,
   type DatasetEDA,
   type NumericColumnEDA,
+  type DatasetDetails,
   type CategoricalColumnEDA,
 } from '../services/api'
 
@@ -213,27 +223,31 @@ function NumericColumnCard({
     </div>
   )
 }
-
 function CategoricalColumnCard({
   column,
 }: {
   column: CategoricalColumnEDA
 }) {
   const distribution = column.value_distribution || []
-  const maxCount = Math.max(
-    ...distribution.map((item) => item.count),
-    1
-  )
+
+  const chartData = distribution.map((item) => ({
+    name: String(item.value),
+    count: item.count,
+    percentage: item.percentage,
+  }))
 
   return (
     <div className="rounded-xl border border-[#253047] bg-[#0b1220] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-white">{column.column}</h3>
+          <h3 className="font-semibold text-white">
+            {column.column}
+          </h3>
           <p className="mt-1 text-xs text-gray-500">
             {column.observations.toLocaleString()} valid observations
           </p>
         </div>
+
         <span className="rounded-full border border-purple-500/20 bg-purple-500/10 px-3 py-1 text-xs text-purple-300">
           Categorical
         </span>
@@ -241,13 +255,18 @@ function CategoricalColumnCard({
 
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div className="rounded-lg border border-[#253047] p-3">
-          <p className="text-xs text-gray-500">Unique categories</p>
+          <p className="text-xs text-gray-500">
+            Unique categories
+          </p>
           <p className="mt-2 text-xl font-semibold text-white">
             {column.unique_values}
           </p>
         </div>
+
         <div className="rounded-lg border border-[#253047] p-3">
-          <p className="text-xs text-gray-500">Dominant category</p>
+          <p className="text-xs text-gray-500">
+            Dominant category
+          </p>
           <p className="mt-2 truncate text-sm font-semibold text-white">
             {column.dominant_value ?? 'N/A'}
           </p>
@@ -258,34 +277,75 @@ function CategoricalColumnCard({
       </div>
 
       <div className="mt-5">
-        <p className="mb-3 text-xs font-medium uppercase tracking-wider text-gray-500">
+        <p className="mb-4 text-xs font-medium uppercase tracking-wider text-gray-500">
           Value distribution
         </p>
 
-        {distribution.length === 0 ? (
+        {chartData.length === 0 ? (
           <EmptyState message="No category distribution available." />
         ) : (
-          <div className="space-y-4">
-            {distribution.map((item, index) => (
-              <div key={`${item.value}-${index}`}>
-                <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                  <span className="truncate text-gray-300">
-                    {item.value}
-                  </span>
-                  <span className="shrink-0 text-gray-400">
-                    {item.count} ({formatNumber(item.percentage)}%)
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[#253047]">
-                  <div
-                    className="h-full rounded-full bg-indigo-400"
-                    style={{
-                      width: `${Math.min((item.count / maxCount) * 100, 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="h-[240px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={chartData}
+                margin={{
+                  top: 10,
+                  right: 10,
+                  left: 0,
+                  bottom: 20,
+                }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#253047"
+                  vertical={false}
+                />
+
+                <XAxis
+                  dataKey="name"
+                  stroke="#64748b"
+                  tick={{ fill: '#9ca3af', fontSize: 11 }}
+                  interval="preserveStartEnd"
+                  tickFormatter={(value: string) =>
+                    value.length > 12
+                      ? `${value.slice(0, 12)}…`
+                      : value
+                  }
+                />
+
+                <YAxis
+                  stroke="#64748b"
+                  tick={{ fill: '#9ca3af', fontSize: 11 }}
+                  allowDecimals={false}
+                  width={40}
+                />
+
+                <Tooltip
+                  cursor={{ fill: 'rgba(99, 102, 241, 0.08)' }}
+                  contentStyle={{
+                    backgroundColor: '#111827',
+                    border: '1px solid #253047',
+                    borderRadius: '10px',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                  }}
+                  labelStyle={{ color: '#e5e7eb' }}
+                  itemStyle={{ color: '#a5b4fc' }}
+                  formatter={(value) => [
+                    Number(value).toLocaleString(),
+                    'Frequency',
+                  ]}
+                />
+
+                <Bar
+                  dataKey="count"
+                  name="Frequency"
+                  fill="#818cf8"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={48}
+                />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         )}
       </div>
@@ -298,11 +358,11 @@ function CategoricalColumnCard({
     </div>
   )
 }
-
 export default function EDA() {
   const { datasetId } = useParams<{ datasetId: string }>()
 
   const [eda, setEda] = useState<DatasetEDA | null>(null)
+  const [dataset, setDataset] = useState<DatasetDetails | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -320,11 +380,15 @@ export default function EDA() {
         setLoading(true)
         setError('')
 
-        const result = await api.getEDA(datasetId)
+        const [result, datasetDetails] = await Promise.all([
+  api.getEDA(datasetId),
+  api.getDataset(datasetId),
+])
 
-        if (active) {
-          setEda(result)
-        }
+if (active) {
+  setEda(result)
+  setDataset(datasetDetails)
+}
       } catch (err) {
         if (active) {
           setError(
@@ -360,11 +424,11 @@ export default function EDA() {
     return (
       <div className="mx-auto max-w-4xl p-8">
         <Link
-          to="/datasets"
+          to="/eda"
           className="mb-6 inline-flex items-center gap-2 text-sm text-indigo-400 hover:text-indigo-300"
         >
           <ArrowLeft size={16} />
-          Back to datasets
+          Back to EDA workspace
         </Link>
 
         <div className="flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-5 text-red-300">
@@ -387,11 +451,11 @@ export default function EDA() {
     <div className="space-y-7 p-6 lg:p-8">
       <div>
         <Link
-          to="/datasets"
+          to="/eda"
           className="mb-5 inline-flex items-center gap-2 text-sm text-gray-400 transition hover:text-white"
         >
           <ArrowLeft size={16} />
-          Back to datasets
+          Back to EDA workspace
         </Link>
 
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -401,8 +465,8 @@ export default function EDA() {
               Exploratory Data Analysis
             </div>
             <h1 className="text-2xl font-bold text-white">
-              Dataset Exploration
-            </h1>
+  {dataset?.filename?.replace(/\.csv$/i, '') || 'Dataset Exploration'}
+</h1>
             <p className="mt-2 text-sm text-gray-400">
               Statistical summaries, distributions, outlier detection and relationships.
             </p>

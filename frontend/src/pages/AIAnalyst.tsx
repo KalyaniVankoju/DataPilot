@@ -1,9 +1,10 @@
-
 import { useEffect, useState } from 'react'
+import QueryChart from '../components/QueryChart'
 import {
   Sparkles,
   Database,
   Send,
+  RefreshCw,
   LoaderCircle,
   AlertCircle,
   CheckCircle2,
@@ -69,7 +70,9 @@ function ResultTable({ results }: { results: QueryResults }) {
     return (
       <div className="p-8 text-center">
         <Table2 size={25} className="mx-auto mb-2 text-gray-600" />
-        <p className="text-sm text-gray-400">No records matched this query.</p>
+        <p className="text-sm text-gray-400">
+          No records matched this query.
+        </p>
         <p className="mt-1 text-xs text-gray-600">
           The SQL query executed successfully but returned zero rows.
         </p>
@@ -133,6 +136,7 @@ export default function AIAnalyst() {
   const [loadingDatasets, setLoadingDatasets] = useState(true)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
+  const [isGeminiUnavailable, setIsGeminiUnavailable] = useState(false)
   const [datasetError, setDatasetError] = useState('')
 
   const [showSQL, setShowSQL] = useState(true)
@@ -173,6 +177,7 @@ export default function AIAnalyst() {
     try {
       setAsking(true)
       setError('')
+      setIsGeminiUnavailable(false)
       setResponse(null)
       setQuestion(submittedQuestion)
       setShowSQL(true)
@@ -184,10 +189,21 @@ export default function AIAnalyst() {
 
       setResponse(result)
     } catch (err) {
-      setError(
+      const message =
         err instanceof Error
           ? err.message
           : 'Something went wrong while analyzing your question.'
+
+      const is503 =
+        /\b503\b/.test(message) ||
+        /temporarily unavailable/i.test(message)
+
+      setIsGeminiUnavailable(is503)
+
+      setError(
+        is503
+          ? 'The AI service is temporarily unavailable. Please try again in a few minutes.'
+          : message
       )
     } finally {
       setAsking(false)
@@ -213,6 +229,29 @@ export default function AIAnalyst() {
 
   return (
     <div className="space-y-7 p-6 md:p-8">
+      {/* Loading animation */}
+      <style>{`
+        @keyframes datapilot-loading-bar {
+          0% {
+            transform: translateX(-100%);
+          }
+
+          100% {
+            transform: translateX(300%);
+          }
+        }
+
+        .datapilot-loading-bar {
+          animation: datapilot-loading-bar 1.4s ease-in-out infinite;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .datapilot-loading-bar {
+            animation: none;
+            transform: none;
+          }
+        }
+      `}</style>
 
       {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -242,7 +281,9 @@ export default function AIAnalyst() {
       <section className="rounded-xl border border-[#253047] bg-[#111827] p-5">
         <div className="mb-4 flex items-center gap-2">
           <Database size={18} className="text-indigo-400" />
-          <h2 className="font-medium text-white">Analysis context</h2>
+          <h2 className="font-medium text-white">
+            Analysis context
+          </h2>
         </div>
 
         {loadingDatasets ? (
@@ -283,6 +324,7 @@ export default function AIAnalyst() {
                   setSelectedDataset(event.target.value)
                   setResponse(null)
                   setError('')
+                  setIsGeminiUnavailable(false)
                 }}
                 className="w-full rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-3 text-sm text-white outline-none transition focus:border-indigo-500"
               >
@@ -403,22 +445,32 @@ export default function AIAnalyst() {
 
       {/* Loading state */}
       {asking && (
-        <section className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-6">
+        <section
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-6"
+        >
           <div className="flex items-start gap-4">
             <div className="rounded-xl bg-indigo-500/10 p-3 text-indigo-400">
               <LoaderCircle size={22} className="animate-spin" />
             </div>
 
-            <div>
+            <div className="min-w-0 flex-1">
               <h3 className="font-medium text-white">
                 DataPilot is analyzing your question
               </h3>
+
               <p className="mt-1 text-sm text-gray-400">
                 Understanding your dataset, generating and validating SQL,
                 and preparing the results.
               </p>
-              <div className="mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-[#253047]">
-                <div className="h-full w-1/2 animate-pulse rounded-full bg-indigo-400" />
+
+              {/* Moving indeterminate progress bar */}
+              <div
+                aria-hidden="true"
+                className="mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-[#253047]"
+              >
+                <div className="datapilot-loading-bar h-full w-1/3 rounded-full bg-indigo-400" />
               </div>
             </div>
           </div>
@@ -427,13 +479,51 @@ export default function AIAnalyst() {
 
       {/* Request error */}
       {error && !asking && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
-          <AlertCircle size={19} className="mt-0.5 shrink-0" />
-          <div>
-            <p className="font-medium">Analysis request failed</p>
-            <p className="mt-1 text-red-300/80">{error}</p>
+        <section
+          role="alert"
+          className={`rounded-xl border p-5 ${
+            isGeminiUnavailable
+              ? 'border-amber-500/20 bg-amber-500/5'
+              : 'border-red-500/20 bg-red-500/10'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle
+              size={21}
+              className={`mt-0.5 shrink-0 ${
+                isGeminiUnavailable ? 'text-amber-400' : 'text-red-400'
+              }`}
+            />
+
+            <div className="min-w-0 flex-1">
+              <h3
+                className={`font-medium ${
+                  isGeminiUnavailable ? 'text-amber-300' : 'text-red-300'
+                }`}
+              >
+                {isGeminiUnavailable
+                  ? 'AI Analyst temporarily unavailable'
+                  : 'Analysis request failed'}
+              </h3>
+
+              <p className="mt-2 text-sm leading-relaxed text-gray-400">
+                {error}
+              </p>
+
+              {isGeminiUnavailable && (
+                <button
+                  type="button"
+                  onClick={() => handleAsk(question)}
+                  disabled={asking || !question.trim()}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-300 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <RefreshCw size={15} />
+                  Try again
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* Unanswerable response */}
@@ -463,7 +553,6 @@ export default function AIAnalyst() {
       {/* Successful SQL execution */}
       {answerableResponse && (
         <div className="space-y-5">
-
           {/* Execution overview */}
           <section className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -521,9 +610,7 @@ export default function AIAnalyst() {
                   </span>
 
                   <button
-                    onClick={() =>
-                      copySQL(answerableResponse.generated_sql)
-                    }
+                    onClick={() => copySQL(answerableResponse.generated_sql)}
                     className="flex items-center gap-2 rounded-md px-2 py-1 text-xs text-gray-400 transition hover:bg-[#253047] hover:text-white"
                   >
                     {copied ? (
@@ -586,7 +673,11 @@ export default function AIAnalyst() {
 
             <ResultTable results={answerableResponse.results} />
           </section>
-
+          {/* Query visualization */}
+          <QueryChart
+            key={JSON.stringify(answerableResponse.results)}
+            results={answerableResponse.results}
+          />
           {/* AI interpretation */}
           <section className="overflow-hidden rounded-xl border border-[#253047] bg-[#111827]">
             <div className="flex items-center gap-3 border-b border-[#253047] p-5">
@@ -664,7 +755,6 @@ export default function AIAnalyst() {
               </div>
             )}
           </section>
-
         </div>
       )}
 
@@ -686,7 +776,6 @@ export default function AIAnalyst() {
           </p>
         </div>
       )}
-
     </div>
   )
 }

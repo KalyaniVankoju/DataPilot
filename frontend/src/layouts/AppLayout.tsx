@@ -10,6 +10,7 @@ import {
   Activity,
   ChartNoAxesCombined,
   LogOut,
+  ChartColumn,
 } from 'lucide-react'
 
 import { useAuth } from '../context/AuthContext'
@@ -21,8 +22,8 @@ const navigation = [
   { name: 'Investigations', path: '/investigations', icon: Microscope },
   { name: 'Insights', path: '/insights', icon: Lightbulb },
   { name: 'EDA Workspace', path: '/eda', icon: ChartNoAxesCombined },
+  { name: 'Visual Explorer', path: '/visual-explorer', icon: ChartColumn },
 ]
-
 export default function AppLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()

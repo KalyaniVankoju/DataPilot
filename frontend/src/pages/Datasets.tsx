@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Search,
   RefreshCw,
@@ -27,6 +26,9 @@ interface PreviewData {
 
 export default function Datasets() {
   const [datasets, setDatasets] = useState<Dataset[]>([])
+  const [selectedDatasetId, setSelectedDatasetId] =
+    useState<string | null>(null)
+
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -60,7 +62,18 @@ export default function Datasets() {
       setError('')
 
       const response = await api.getDatasets(100, 0)
+
       setDatasets(response.datasets)
+
+      setSelectedDatasetId((previousId) => {
+        const stillExists = response.datasets.some(
+          (dataset) => dataset.dataset_id === previousId
+        )
+
+        return stillExists
+          ? previousId
+          : response.datasets[0]?.dataset_id ?? null
+      })
     } catch (err) {
       setError(
         err instanceof Error
@@ -93,6 +106,7 @@ export default function Datasets() {
       setUploading(true)
       setUploadError('')
       setUploadSuccess('')
+      setDeleteSuccess('')
 
       const result = await api.uploadDataset(
         selectedFile,
@@ -147,6 +161,7 @@ export default function Datasets() {
           ? err.message
           : 'Failed to load dataset preview.'
       )
+
       setPreviewData(null)
     } finally {
       setPreviewLoading(false)
@@ -158,12 +173,13 @@ export default function Datasets() {
     setPreviewData(null)
     setPreviewLimit(10)
     setPreviewOffset(0)
+    setPreviewError('')
 
     await loadPreview(dataset.dataset_id, 10, 0)
   }
 
   async function changePreviewPage(newOffset: number) {
-    if (!previewDataset) return
+    if (!previewDataset || newOffset < 0) return
 
     await loadPreview(
       previewDataset.dataset_id,
@@ -217,11 +233,19 @@ export default function Datasets() {
     loadDatasets()
   }, [])
 
-  // Dataset statistics
+  // Dataset filtering and selection
   const filteredDatasets = datasets.filter((dataset) =>
-    dataset.filename.toLowerCase().includes(search.toLowerCase())
+    dataset.filename
+      .toLowerCase()
+      .includes(search.trim().toLowerCase())
   )
 
+  const selectedDataset =
+    filteredDatasets.find(
+      (dataset) => dataset.dataset_id === selectedDatasetId
+    ) ?? filteredDatasets[0] ?? null
+
+  // Dataset statistics
   const totalRows = datasets.reduce(
     (total, dataset) => total + dataset.row_count,
     0
@@ -360,6 +384,7 @@ export default function Datasets() {
               </div>
 
               <button
+                aria-label="Close upload dialog"
                 onClick={() => {
                   if (!uploading) {
                     setShowUpload(false)
@@ -376,7 +401,6 @@ export default function Datasets() {
 
             <div className="space-y-4 p-4">
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[#394663] bg-[#0b0f19] p-6 text-center transition hover:border-indigo-500">
-
                 <FileSpreadsheet
                   size={29}
                   className="mb-3 text-indigo-400"
@@ -465,6 +489,7 @@ export default function Datasets() {
       {/* Dataset list */}
       <section className="overflow-hidden rounded-xl border border-[#253047] bg-[#111827]">
 
+        {/* List heading and search */}
         <div className="flex flex-col justify-between gap-3 border-b border-[#253047] px-5 py-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-sm font-semibold text-white">
@@ -484,6 +509,7 @@ export default function Datasets() {
 
             <input
               type="text"
+              aria-label="Search datasets"
               placeholder="Search datasets..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -521,100 +547,173 @@ export default function Datasets() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#253047] bg-[#0b0f19]/60 text-[10px] uppercase tracking-wider text-gray-500">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Dataset</th>
-                  <th className="px-5 py-3 font-medium">Records</th>
-                  <th className="px-5 py-3 font-medium">Columns</th>
-                  <th className="px-5 py-3 font-medium">Created</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
+          <>
+            {/* Selected dataset action bar */}
+            {selectedDataset && (
+              <div className="border-b border-[#253047] px-5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-500/20 bg-indigo-500/[0.06] px-4 py-3">
 
-              <tbody className="divide-y divide-[#253047]">
-                {filteredDatasets.map((dataset) => (
-                  <tr
-                    key={dataset.dataset_id}
-                    className="transition hover:bg-[#182235]/60"
-                  >
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="rounded-lg bg-indigo-500/10 p-1.5 text-indigo-400">
-                          <Database size={16} />
-                        </div>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="rounded-lg bg-indigo-500/15 p-2 text-indigo-400">
+                      <FileSpreadsheet size={18} />
+                    </div>
 
-                        <div>
-                          <p className="font-medium text-gray-200">
-                            {dataset.filename}
-                          </p>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-indigo-400">
+                        Selected dataset
+                      </p>
 
-                          <p className="mt-0.5 text-[10px] text-gray-500">
-                            {dataset.dataset_id.slice(0, 12)}...
-                          </p>
-                        </div>
-                      </div>
-                    </td>
+                      <p
+                        className="truncate text-sm font-medium text-white"
+                        title={selectedDataset.filename}
+                      >
+                        {selectedDataset.filename}
+                      </p>
+                    </div>
+                  </div>
 
-                    <td className="px-5 py-3 text-gray-300">
-                      {dataset.row_count.toLocaleString()}
-                    </td>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => openPreview(selectedDataset)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#394663] bg-[#182235] px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-indigo-500/50 hover:text-white"
+                    >
+                      <Eye size={14} />
+                      View
+                    </button>
 
-                    <td className="px-5 py-3 text-gray-300">
-                      {dataset.column_count}
-                    </td>
+                    <Link
+                      to={`/datasets/${selectedDataset.dataset_id}/profile`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#394663] bg-[#182235] px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-indigo-500/50 hover:text-white"
+                    >
+                      <ScanSearch size={14} />
+                      Profile
+                    </Link>
 
-                    <td className="px-5 py-3 text-gray-400">
-                      {new Date(dataset.created_at).toLocaleDateString()}
-                    </td>
+                    <Link
+                      to={`/datasets/${selectedDataset.dataset_id}/quality`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#394663] bg-[#182235] px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:border-indigo-500/50 hover:text-white"
+                    >
+                      <ShieldCheck size={14} />
+                      Quality
+                    </Link>
 
-                    <td className="px-5 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <span className="mx-1 hidden h-5 w-px bg-[#394663] sm:block" />
 
-                        <button
-                          onClick={() => openPreview(dataset)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] font-medium text-indigo-300 transition hover:bg-indigo-500/20"
-                        >
-                          <Eye size={13} />
-                          View
-                        </button>
+                    <button
+                      onClick={() => {
+                        setDeleteTarget(selectedDataset)
+                        setDeleteError('')
+                        setDeleteSuccess('')
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-500/20 px-3 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/10"
+                    >
+                      <Trash2 size={14} />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
-                        <Link
-                          to={`/datasets/${dataset.dataset_id}/profile`}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
-                        >
-                          <ScanSearch size={13} />
-                          Profile
-                        </Link>
+            {/* Dataset table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#253047] bg-[#0b0f19]/60 text-[10px] uppercase tracking-wider text-gray-500">
+                  <tr>
+                    <th className="px-5 py-3 font-medium">
+                      Dataset
+                    </th>
 
-                        <Link
-                          to={`/datasets/${dataset.dataset_id}/quality`}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-300 transition hover:bg-amber-500/20"
-                        >
-                          <ShieldCheck size={13} />
-                          Quality
-                        </Link>
+                    <th className="px-5 py-3 font-medium">
+                      Records
+                    </th>
 
-                        <button
-                          onClick={() => {
-                            setDeleteTarget(dataset)
-                            setDeleteError('')
-                            setDeleteSuccess('')
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-medium text-red-300 transition hover:bg-red-500/20"
-                        >
-                          <Trash2 size={13} />
-                          Delete
-                        </button>
+                    <th className="px-5 py-3 font-medium">
+                      Columns
+                    </th>
 
-                      </div>
-                    </td>
+                    <th className="px-5 py-3 font-medium">
+                      Created
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+
+                <tbody className="divide-y divide-[#253047]">
+                  {filteredDatasets.map((dataset) => {
+                    const isSelected =
+                      selectedDataset?.dataset_id === dataset.dataset_id
+
+                    return (
+                      <tr
+                        key={dataset.dataset_id}
+                        onClick={() =>
+                          setSelectedDatasetId(dataset.dataset_id)
+                        }
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-indigo-500/[0.08]'
+                            : 'hover:bg-[#182235]/60'
+                        }`}
+                      >
+                        <td className="relative px-5 py-3">
+                          {isSelected && (
+                            <span className="absolute inset-y-0 left-0 w-0.5 bg-indigo-400" />
+                          )}
+
+                          <button
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              setSelectedDatasetId(dataset.dataset_id)
+                            }
+                            className="flex items-center gap-3 text-left"
+                          >
+                            <div
+                              className={`rounded-lg p-1.5 ${
+                                isSelected
+                                  ? 'bg-indigo-500/15 text-indigo-400'
+                                  : 'bg-[#182235] text-gray-400'
+                              }`}
+                            >
+                              <Database size={16} />
+                            </div>
+
+                            <div>
+                              <p
+                                className={`font-medium ${
+                                  isSelected
+                                    ? 'text-indigo-200'
+                                    : 'text-gray-200'
+                                }`}
+                              >
+                                {dataset.filename}
+                              </p>
+
+                              <p className="mt-0.5 text-[10px] text-gray-500">
+                                {dataset.dataset_id.slice(0, 12)}...
+                              </p>
+                            </div>
+                          </button>
+                        </td>
+
+                        <td className="px-5 py-3 text-gray-300">
+                          {dataset.row_count.toLocaleString()}
+                        </td>
+
+                        <td className="px-5 py-3 text-gray-300">
+                          {dataset.column_count}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-3 text-gray-400">
+                          {new Date(dataset.created_at).toLocaleDateString()}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -636,6 +735,7 @@ export default function Datasets() {
               </div>
 
               <button
+                aria-label="Close dataset preview"
                 onClick={closePreview}
                 className="ml-3 rounded-lg p-1.5 text-gray-400 transition hover:bg-[#253047] hover:text-white"
               >
@@ -656,13 +756,11 @@ export default function Datasets() {
 
                     setPreviewLimit(newLimit)
 
-                    if (previewDataset) {
-                      loadPreview(
-                        previewDataset.dataset_id,
-                        newLimit,
-                        0
-                      )
-                    }
+                    loadPreview(
+                      previewDataset.dataset_id,
+                      newLimit,
+                      0
+                    )
                   }}
                   className="rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-1.5 text-xs text-white outline-none focus:border-indigo-500"
                 >
@@ -693,7 +791,9 @@ export default function Datasets() {
                 <table className="w-full min-w-max text-left text-xs">
                   <thead className="sticky top-0 border-b border-[#253047] bg-[#0b0f19] text-[10px] uppercase tracking-wider text-gray-400">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium">#</th>
+                      <th className="px-4 py-2.5 font-medium">
+                        #
+                      </th>
 
                       {previewData.columns.map((column) => (
                         <th
@@ -852,12 +952,14 @@ function StatCard({
 }: {
   label: string
   value: string | number
-  icon: React.ReactNode
+  icon: ReactNode
 }) {
   return (
     <div className="rounded-xl border border-[#253047] bg-[#111827] px-4 py-3.5 transition hover:border-indigo-500/30">
       <div className="mb-2.5 flex items-center justify-between">
-        <p className="text-xs text-gray-400">{label}</p>
+        <p className="text-xs text-gray-400">
+          {label}
+        </p>
 
         <div className="rounded-lg bg-indigo-500/10 p-1.5 text-indigo-400">
           {icon}
