@@ -1,16 +1,22 @@
-
-from datetime import datetime, timedelta, timezone
 import logging
+import os
+import re
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2 import id_token
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import create_access_token, hash_password, verify_password
 from app.dependencies import get_current_user, get_db
-from app.models import PendingEmailVerification, User
+from app.models import OAuthAccount, PendingEmailVerification, User
 from app.schemas import (
     AuthResponse,
+    GoogleOAuthRequest,
     LoginRequest,
     RegisterRequest,
     RegistrationStartResponse,
@@ -27,6 +33,7 @@ from app.services.otp_service import (
     hash_otp,
     verify_otp,
 )
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -42,6 +49,32 @@ def build_auth_response(user: User) -> AuthResponse:
             email=user.email,
         ),
     )
+
+
+def generate_google_username(email: str, google_sub: str, db: Session) -> str:
+    local_part = email.split("@")[0].lower()
+
+    base_username = re.sub(
+        r"[^a-z0-9_.-]",
+        "_",
+        local_part,
+    ).strip("._-")
+
+    if len(base_username) < 3:
+        base_username = f"user_{google_sub[:8]}"
+
+    base_username = base_username[:80]
+
+    username = base_username
+    suffix = 1
+
+    while db.scalar(
+        select(User.user_id).where(User.username == username)
+    ):
+        username = f"{base_username[:90]}_{suffix}"
+        suffix += 1
+
+    return username
 
 
 @router.post(
@@ -152,7 +185,7 @@ def register(
         db.rollback()
         raise HTTPException(
             status_code=503,
-            detail="Unable to send the verification email. Please try again later."
+            detail="Unable to send the verification email. Please try again later.",
         )
 
     return RegistrationStartResponse(
@@ -307,9 +340,10 @@ def login(
         select(User).where(User.email == request.email)
     )
 
-    if user is None or not verify_password(
-        request.password,
-        user.hashed_password,
+    if (
+        user is None
+        or user.hashed_password is None
+        or not verify_password(request.password, user.hashed_password)
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -325,6 +359,288 @@ def login(
 
     return build_auth_response(user)
 
+
+@router.post("/google", response_model=AuthResponse)
+def google_login(
+    request: GoogleOAuthRequest,
+    db: Session = Depends(get_db),
+):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+
+    if not client_id:
+        logger.error("GOOGLE_CLIENT_ID is not configured")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google sign-in is currently unavailable.",
+        )
+
+    # Verify Google's ID token, including its signature and audience.
+    try:
+        google_user = id_token.verify_oauth2_token(
+            request.credential,
+            GoogleRequest(),
+            client_id,
+        )
+
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google authentication credential.",
+        )
+
+    except GoogleAuthError:
+        logger.exception("Google token verification service failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify Google credentials right now.",
+        )
+
+    # Explicitly validate the claims used by DataPilot.
+    issuer = google_user.get("iss")
+    google_sub = google_user.get("sub")
+    email = google_user.get("email")
+    email_verified = google_user.get("email_verified")
+
+    if (
+        issuer not in (
+            "accounts.google.com",
+            "https://accounts.google.com",
+        )
+        or not google_sub
+        or not email
+        or email_verified is not True
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account information could not be verified.",
+        )
+
+    email = email.strip().lower()
+
+    # Check whether this Google identity is already linked.
+    oauth_account = db.scalar(
+        select(OAuthAccount).where(
+            OAuthAccount.provider == "google",
+            OAuthAccount.provider_user_id == google_sub,
+        )
+    )
+
+    if oauth_account:
+        user = db.get(User, oauth_account.user_id)
+
+        if user is None or not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account is unavailable.",
+            )
+
+        return build_auth_response(user)
+
+    # Do not automatically link an existing password account by email.
+    existing_user = db.scalar(
+        select(User).where(User.email == email)
+    )
+
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "An account with this email already exists. "
+                "Please sign in using your existing login method."
+            ),
+        )
+
+    username = generate_google_username(
+        email=email,
+        google_sub=google_sub,
+        db=db,
+    )
+
+    new_user = User(
+        username=username,
+        email=email,
+        hashed_password=None,
+        is_active=True,
+    )
+
+    new_oauth_account = OAuthAccount(
+    provider="google",
+    provider_user_id=google_sub,
+    user_id=new_user.user_id,
+)
+
+    try:
+        db.add(new_user)
+        db.add(new_oauth_account)
+        db.commit()
+        db.refresh(new_user)
+
+    except IntegrityError:
+        db.rollback()
+
+        # Another request may have created the same Google account.
+        existing_oauth = db.scalar(
+            select(OAuthAccount).where(
+                OAuthAccount.provider == "google",
+                OAuthAccount.provider_user_id == google_sub,
+            )
+        )
+
+        if existing_oauth:
+            existing_linked_user = db.get(
+                User,
+                existing_oauth.user_id,
+            )
+
+            if existing_linked_user and existing_linked_user.is_active:
+                return build_auth_response(existing_linked_user)
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Unable to create the Google account. Please try again.",
+        )
+
+    return build_auth_response(new_user)
+
+
+@router.post("/google/link")
+def link_google_account(
+    request: GoogleOAuthRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+
+    if not client_id:
+        logger.error("GOOGLE_CLIENT_ID is not configured")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google account linking is currently unavailable.",
+        )
+
+    # Verify Google's ID token.
+    try:
+        google_user = id_token.verify_oauth2_token(
+            request.credential,
+            GoogleRequest(),
+            client_id,
+        )
+
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google authentication credential.",
+        )
+
+    except GoogleAuthError:
+        logger.exception("Google token verification service failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify Google credentials right now.",
+        )
+
+    # Validate Google identity claims.
+    issuer = google_user.get("iss")
+    google_sub = google_user.get("sub")
+    google_email = google_user.get("email")
+    email_verified = google_user.get("email_verified")
+
+    if (
+        issuer not in (
+            "accounts.google.com",
+            "https://accounts.google.com",
+        )
+        or not google_sub
+        or not google_email
+        or email_verified is not True
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account information could not be verified.",
+        )
+
+    google_email = google_email.strip().lower()
+
+    # Require the Google identity to match the authenticated DataPilot user.
+    if google_email != current_user.email.strip().lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "The Google email must match your DataPilot account email."
+            ),
+        )
+
+    # Check whether this Google identity is already linked.
+    existing_google_account = db.scalar(
+        select(OAuthAccount).where(
+            OAuthAccount.provider == "google",
+            OAuthAccount.provider_user_id == google_sub,
+        )
+    )
+
+    if existing_google_account:
+        if existing_google_account.user_id == current_user.user_id:
+            return {
+                "message": "Google account is already linked."
+            }
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This Google account is already linked to another DataPilot account.",
+        )
+
+    # Prevent multiple Google identities from being linked to one user.
+    existing_user_google_account = db.scalar(
+        select(OAuthAccount).where(
+            OAuthAccount.provider == "google",
+            OAuthAccount.user_id == current_user.user_id,
+        )
+    )
+
+    if existing_user_google_account:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A Google account is already linked to this DataPilot account.",
+        )
+
+    # Create the Google account link.
+    oauth_account = OAuthAccount(
+        provider="google",
+        provider_user_id=google_sub,
+        user_id=current_user.user_id,
+    )
+
+    try:
+        db.add(oauth_account)
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Unable to link this Google account. Please try again.",
+        )
+
+    return {
+        "message": "Google account linked successfully."
+    }
+
+@router.get("/google/status")
+def get_google_connection_status(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    google_account = db.scalar(
+        select(OAuthAccount).where(
+            OAuthAccount.user_id == current_user.user_id,
+            OAuthAccount.provider == "google",
+        )
+    )
+
+    return {
+        "connected": google_account is not None
+    }
 
 @router.get("/me", response_model=UserResponse)
 def get_me(

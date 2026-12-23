@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -14,6 +13,7 @@ interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
+  googleLogin: (credential: string) => Promise<void>
   register: (
     username: string,
     email: string,
@@ -53,8 +53,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     validateSession()
   }, [])
 
+  // Email and password authentication
   const login = async (email: string, password: string) => {
     const response = await api.login(email, password)
+
+    localStorage.setItem('datapilot_token', response.access_token)
+    setUser(response.user)
+  }
+
+  // Google authentication
+  const googleLogin = async (credential: string) => {
+    const response = await api.googleLogin(credential)
 
     localStorage.setItem('datapilot_token', response.access_token)
     setUser(response.user)
@@ -81,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.resendVerification(email)
   }
 
+  // Clear the current session
   const logout = () => {
     localStorage.removeItem('datapilot_token')
     setUser(null)
@@ -93,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         isLoading,
         login,
+        googleLogin,
         register,
         verifyRegistration,
         resendVerification,
