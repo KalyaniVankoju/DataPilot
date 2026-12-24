@@ -26,10 +26,10 @@ import {
   type Dataset,
   type AIAnalystResponse,
   type QueryResults,
+  type SuggestedQuestion,
 } from '../services/api'
 
-const suggestedQuestions = [
-  {
+const fallbackQuestions: SuggestedQuestion[] = [  {
     label: 'Dataset overview',
     question: 'Give me an overview of this dataset and its important characteristics.',
   },
@@ -132,7 +132,11 @@ export default function AIAnalyst() {
   const [selectedDataset, setSelectedDataset] = useState('')
   const [question, setQuestion] = useState('')
   const [response, setResponse] = useState<AIAnalystResponse | null>(null)
+const [suggestedQuestions, setSuggestedQuestions] =
+  useState<SuggestedQuestion[]>([])
 
+const [loadingSuggestions, setLoadingSuggestions] = useState(false)
+const [usingFallback, setUsingFallback] = useState(false)
   const [loadingDatasets, setLoadingDatasets] = useState(true)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
@@ -168,7 +172,54 @@ export default function AIAnalyst() {
 
     loadDatasets()
   }, [])
+useEffect(() => {
+  if (!selectedDataset) {
+    setSuggestedQuestions([])
+    setLoadingSuggestions(false)
+    return
+  }
 
+  let cancelled = false
+
+  async function loadSuggestions() {
+    try {
+      setLoadingSuggestions(true)
+      setSuggestedQuestions([])
+      setUsingFallback(false)
+
+      const result = await api.getDatasetSuggestions(
+        selectedDataset
+      )
+
+      if (!cancelled) {
+        setSuggestedQuestions(
+          result.analyst_questions.length > 0
+            ? result.analyst_questions
+            : fallbackQuestions
+        )
+
+        setUsingFallback(
+          result.analyst_questions.length === 0
+        )
+      }
+    } catch {
+      if (!cancelled) {
+        setSuggestedQuestions(fallbackQuestions)
+        setUsingFallback(true)
+      }
+    } finally {
+      if (!cancelled) {
+        setLoadingSuggestions(false)
+      }
+    }
+  }
+
+  loadSuggestions()
+
+  return () => {
+    cancelled = true
+  }
+}, [selectedDataset])
   async function handleAsk(customQuestion?: string) {
     const submittedQuestion = (customQuestion ?? question).trim()
 
@@ -417,30 +468,52 @@ export default function AIAnalyst() {
         </div>
 
         {/* Suggested questions */}
-        <div className="mt-6 border-t border-[#253047] pt-5">
-          <div className="mb-3 flex items-center gap-2">
-            <WandSparkles size={15} className="text-indigo-400" />
-            <p className="text-xs font-medium text-gray-400">
-              TRY AN EXAMPLE
-            </p>
-          </div>
+        {/* Suggested questions */}
+{selectedDataset && (
+  <div className="mt-6 border-t border-[#253047] pt-5">
+    <div className="mb-3 flex items-center gap-2">
+      <WandSparkles
+        size={15}
+        className="text-indigo-400"
+      />
 
-          <div className="flex flex-wrap gap-2">
-            {suggestedQuestions.map((item) => (
-              <button
-                key={item.label}
-                disabled={asking || datasets.length === 0}
-                onClick={() => {
-                  setQuestion(item.question)
-                  handleAsk(item.question)
-                }}
-                className="rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-2 text-xs text-gray-400 transition hover:border-indigo-500/40 hover:bg-indigo-500/5 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <p className="text-xs font-medium text-gray-400">
+        {usingFallback
+          ? 'SUGGESTED QUESTIONS'
+          : 'DATASET-SPECIFIC QUESTIONS'}
+      </p>
+    </div>
+
+    {loadingSuggestions ? (
+      <div
+        role="status"
+        className="flex items-center gap-2 text-xs text-gray-400"
+      >
+        <LoaderCircle
+          size={15}
+          className="animate-spin text-indigo-400"
+        />
+
+        Generating questions for this dataset...
+      </div>
+    ) : (
+      <div className="flex flex-wrap gap-2">
+        {suggestedQuestions.map((item) => (
+          <button
+            key={item.question}
+            type="button"
+            disabled={asking}
+            title={item.question}
+            onClick={() => handleAsk(item.question)}
+            className="rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-2 text-xs text-gray-400 transition hover:border-indigo-500/40 hover:bg-indigo-500/5 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+)}
       </section>
 
       {/* Loading state */}
@@ -674,10 +747,14 @@ export default function AIAnalyst() {
             <ResultTable results={answerableResponse.results} />
           </section>
           {/* Query visualization */}
-          <QueryChart
-            key={JSON.stringify(answerableResponse.results)}
-            results={answerableResponse.results}
-          />
+       <QueryChart
+  key={JSON.stringify({
+    results: answerableResponse.results,
+    visualization: answerableResponse.visualization,
+  })}
+  results={answerableResponse.results}
+  visualization={answerableResponse.visualization}
+/>
           {/* AI interpretation */}
           <section className="overflow-hidden rounded-xl border border-[#253047] bg-[#111827]">
             <div className="flex items-center gap-3 border-b border-[#253047] p-5">

@@ -11,7 +11,7 @@ from app.services.dataset_service import (
 
 from app.services.insight_validator import validate_eda_report
 
-from app.services.gemini_service import (
+from app.services.groq_service import (
     generate_ai_insights,
     AIInsightsAPIReport,
 )

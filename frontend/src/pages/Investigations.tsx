@@ -1,7 +1,5 @@
-
 import { useEffect, useState } from 'react'
 import {
-  Activity,
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
@@ -13,7 +11,6 @@ import {
   Lightbulb,
   LoaderCircle,
   Play,
-  Search,
   ShieldAlert,
   Terminal,
   XCircle,
@@ -27,45 +24,49 @@ import {
   type QueryResults,
 } from '../services/api'
 
+const fallbackSuggestions = [
+  'Identify the most important patterns in this dataset.',
+  'Find unusual values and potential anomalies.',
+  'Explore relationships between different columns.',
+  'Identify factors that may influence the target variable.',
+]
+
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return 'NULL'
-
-  if (typeof value === 'object') {
-    return JSON.stringify(value)
-  }
-
+  if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
 
 function ResultTable({ results }: { results: QueryResults }) {
   if (!results.columns.length) {
     return (
-      <div className="rounded-lg border border-[#253047] p-4 text-sm text-gray-400">
+      <p className="text-xs text-gray-500">
         No columns returned.
-      </div>
+      </p>
     )
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#253047]">
-      <div className="flex items-center justify-between border-b border-[#253047] bg-[#111827] px-4 py-3">
-        <div className="flex items-center gap-2 text-sm text-gray-300">
-          <Database size={15} />
+    <div className="overflow-hidden rounded-lg border border-[#253047]">
+      <div className="flex items-center justify-between border-b border-[#253047] px-3 py-2">
+        <span className="flex items-center gap-2 text-xs text-gray-300">
+          <Database size={14} />
           Query results
-        </div>
+        </span>
+
         <span className="text-xs text-gray-500">
           {results.row_count} rows
         </span>
       </div>
 
-      <div className="max-h-80 overflow-auto">
-        <table className="w-full border-collapse text-left text-sm">
+      <div className="max-h-64 overflow-auto">
+        <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 bg-[#182235]">
             <tr>
               {results.columns.map((column) => (
                 <th
                   key={column}
-                  className="whitespace-nowrap border-b border-[#253047] px-4 py-3 font-medium text-gray-300"
+                  className="whitespace-nowrap px-3 py-2 font-medium text-gray-300"
                 >
                   {column}
                 </th>
@@ -78,7 +79,7 @@ function ResultTable({ results }: { results: QueryResults }) {
               <tr>
                 <td
                   colSpan={results.columns.length}
-                  className="px-4 py-6 text-center text-gray-500"
+                  className="px-3 py-4 text-center text-gray-500"
                 >
                   The query returned no records.
                 </td>
@@ -87,16 +88,14 @@ function ResultTable({ results }: { results: QueryResults }) {
               results.rows.map((row, index) => (
                 <tr
                   key={index}
-                  className="border-b border-[#253047] last:border-0 hover:bg-[#182235]"
+                  className="border-t border-[#253047] hover:bg-[#182235]"
                 >
                   {results.columns.map((column) => (
                     <td
                       key={column}
-                      className="max-w-xs px-4 py-3 text-gray-300"
+                      className="px-3 py-2 text-gray-300"
                     >
-                      <span className="block truncate">
-                        {formatValue(row[column])}
-                      </span>
+                      {formatValue(row[column])}
                     </td>
                   ))}
                 </tr>
@@ -116,70 +115,148 @@ function FindingCard({
   finding: InvestigationFinding
   index: number
 }) {
-  const [expanded, setExpanded] = useState(index === 0)
+  const [expanded, setExpanded] = useState(false)
+  const [evidenceExpanded, setEvidenceExpanded] = useState(false)
+  const [limitationsExpanded, setLimitationsExpanded] = useState(false)
 
   return (
     <div className="overflow-hidden rounded-xl border border-[#253047] bg-[#111827]">
       <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-[#182235]"
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[#182235]"
       >
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="mt-0.5 rounded-lg bg-emerald-500/10 p-2 text-emerald-400">
-            <CheckCircle2 size={17} />
-          </div>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-xs font-medium text-emerald-400">
+            {index + 1}
+          </span>
 
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
-              Finding {index + 1} · {finding.step_id}
+            <p className="text-[10px] font-medium uppercase tracking-wider text-gray-500">
+              Finding {index + 1}
             </p>
-            <p className="mt-1 text-sm font-medium leading-relaxed text-gray-200">
-              {finding.objective}
-            </p>
+
+            <h4 className="mt-0.5 text-sm font-semibold text-gray-200">
+              {finding.title || finding.objective}
+            </h4>
           </div>
         </div>
 
         {expanded ? (
-          <ChevronDown size={18} className="shrink-0 text-gray-500" />
+          <ChevronDown size={16} className="shrink-0 text-gray-500" />
         ) : (
-          <ChevronRight size={18} className="shrink-0 text-gray-500" />
+          <ChevronRight size={16} className="shrink-0 text-gray-500" />
         )}
       </button>
 
       {expanded && (
-        <div className="space-y-4 border-t border-[#253047] p-5">
-          {finding.explanation && (
+        <div className="space-y-3 border-t border-[#253047] px-4 py-4">
+          {(finding.interpretation || finding.explanation) && (
             <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                Explanation
+              <p className="mb-1 text-xs font-medium text-indigo-400">
+                Interpretation
               </p>
-              <p className="text-sm leading-7 text-gray-300">
-                {finding.explanation}
+
+              <p className="text-sm leading-6 text-gray-300">
+                {finding.interpretation || finding.explanation}
               </p>
             </div>
           )}
 
-          {finding.sql && (
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
-                <Terminal size={14} />
-                Executed SQL
-              </div>
+          {finding.significance && (
+            <div className="rounded-lg bg-indigo-500/5 px-3 py-2.5">
+              <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-indigo-300">
+                <Lightbulb size={14} />
+                Why it matters
+              </p>
 
-              <pre className="overflow-x-auto rounded-lg border border-[#253047] bg-[#0b0f19] p-4 text-xs leading-6 text-indigo-300">
-                {finding.sql}
-              </pre>
+              <p className="text-sm leading-6 text-gray-300">
+                {finding.significance}
+              </p>
             </div>
           )}
 
-          {finding.results && (
-            <ResultTable results={finding.results} />
+          {finding.limitations?.length > 0 && (
+            <div className="rounded-lg border border-[#253047]">
+              <button
+                type="button"
+                onClick={() => setLimitationsExpanded(!limitationsExpanded)}
+                aria-expanded={limitationsExpanded}
+                className="flex w-full items-center justify-between px-3 py-2 text-xs text-gray-400 hover:text-gray-200"
+              >
+                <span className="flex items-center gap-2">
+                  <ShieldAlert size={14} />
+                  Limitations ({finding.limitations.length})
+                </span>
+
+                <ChevronDown
+                  size={14}
+                  className={limitationsExpanded ? 'rotate-180' : ''}
+                />
+              </button>
+
+              {limitationsExpanded && (
+                <ul className="list-disc space-y-1 border-t border-[#253047] py-3 pl-8 pr-3 text-xs leading-5 text-gray-400">
+                  {finding.limitations.map((limitation, i) => (
+                    <li key={i}>{limitation}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
 
-          {!finding.results && !finding.sql && (
-            <p className="text-sm text-gray-500">
-              No execution details are available for this finding.
-            </p>
+          {(finding.sql || finding.results) && (
+            <div className="rounded-lg border border-[#253047]">
+              <button
+                type="button"
+                onClick={() => setEvidenceExpanded(!evidenceExpanded)}
+                aria-expanded={evidenceExpanded}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs text-gray-400 hover:text-gray-200"
+              >
+                <span className="flex items-center gap-2">
+                  <Terminal size={14} className="text-indigo-400" />
+                  SQL evidence and query results
+                </span>
+
+                <ChevronDown
+                  size={14}
+                  className={evidenceExpanded ? 'rotate-180' : ''}
+                />
+              </button>
+
+              {evidenceExpanded && (
+                <div className="space-y-3 border-t border-[#253047] p-3">
+                  {finding.explanation && (
+                    <div>
+                      <p className="mb-1 text-xs text-gray-500">
+                        Query explanation
+                      </p>
+
+                      <p className="text-xs leading-5 text-gray-400">
+                        {finding.explanation}
+                      </p>
+                    </div>
+                  )}
+
+                  {finding.sql && (
+                    <div>
+                      <p className="mb-1 text-xs text-gray-500">
+                        Executed SQL
+                      </p>
+
+                      <pre className="overflow-x-auto rounded-lg bg-[#0b0f19] p-3 text-xs leading-5 text-indigo-300">
+                        {finding.sql}
+                      </pre>
+                    </div>
+                  )}
+
+                  {finding.results && (
+                    <ResultTable results={finding.results} />
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -187,7 +264,11 @@ function FindingCard({
   )
 }
 
-function StatusBadge({ status }: { status: InvestigationReport['status'] }) {
+function StatusBadge({
+  status,
+}: {
+  status: InvestigationReport['status']
+}) {
   const config = {
     completed: {
       label: 'Completed',
@@ -216,9 +297,9 @@ function StatusBadge({ status }: { status: InvestigationReport['status'] }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${item.style}`}
+      className={`inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${item.style}`}
     >
-      <Icon size={14} />
+      <Icon size={13} />
       {item.label}
     </span>
   )
@@ -232,7 +313,9 @@ export default function Investigations() {
   const [loadingDatasets, setLoadingDatasets] = useState(true)
   const [investigating, setInvestigating] = useState(false)
   const [error, setError] = useState('')
-
+  const [limitationsExpanded, setLimitationsExpanded] = useState(false)
+const [suggestions, setSuggestions] = useState<string[]>([])
+const [loadingSuggestions, setLoadingSuggestions] = useState(false)
   useEffect(() => {
     const loadDatasets = async () => {
       try {
@@ -255,7 +338,48 @@ export default function Investigations() {
 
     loadDatasets()
   }, [])
+useEffect(() => {
+  let cancelled = false
 
+  if (!selectedDataset) {
+    setSuggestions([])
+    setLoadingSuggestions(false)
+    return
+  }
+
+  const loadSuggestions = async () => {
+    setLoadingSuggestions(true)
+    setSuggestions([])
+
+    try {
+      const response = await api.getDatasetSuggestions(
+        selectedDataset
+      )
+
+      if (cancelled) return
+
+      setSuggestions(
+        response.investigation_objectives?.length
+          ? response.investigation_objectives
+          : fallbackSuggestions
+      )
+    } catch {
+      if (!cancelled) {
+        setSuggestions(fallbackSuggestions)
+      }
+    } finally {
+      if (!cancelled) {
+        setLoadingSuggestions(false)
+      }
+    }
+  }
+
+  loadSuggestions()
+
+  return () => {
+    cancelled = true
+  }
+}, [selectedDataset])
   const handleInvestigate = async () => {
     const submittedQuestion = question.trim()
 
@@ -264,6 +388,7 @@ export default function Investigations() {
     setInvestigating(true)
     setError('')
     setReport(null)
+    setLimitationsExpanded(false)
 
     try {
       const response = await api.investigate(
@@ -287,166 +412,163 @@ export default function Investigations() {
     (dataset) => dataset.dataset_id === selectedDataset
   )
 
-  const suggestions = [
-    'Identify the most important patterns in this dataset.',
-    'Find unusual values and potential anomalies.',
-    'Explore relationships between different columns.',
-    'Identify factors that may influence the target variable.',
-  ]
-
   return (
-    <div className="mx-auto max-w-6xl space-y-8 pb-12">
-      {/* Page header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm text-indigo-400">
-            <Activity size={16} />
-            Autonomous Analysis
-          </div>
+<div className="mx-auto w-full max-w-[1600px] px-6 py-6 lg:px-8">      {/* Page header */}
+      <div className="mb-5">
+        <h1 className="text-xl font-semibold tracking-tight text-white">
+          Investigations
+        </h1>
 
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Investigations
-          </h1>
-
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
-            Explore complex data questions through multi-step,
-            evidence-driven AI investigations.
-          </p>
-        </div>
-
-        <div className="flex w-fit items-center gap-2 rounded-lg border border-indigo-500/20 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-300">
-          <FileSearch size={15} />
-          Multi-step investigation
-        </div>
+        <p className="mt-1 text-sm text-gray-400">
+          Explore complex data questions through multi-step, evidence-driven analysis.
+        </p>
       </div>
 
-      {/* Investigation input */}
-      <section className="overflow-hidden rounded-2xl border border-[#253047] bg-[#111827]">
-        <div className="border-b border-[#253047] px-6 py-5">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-400">
-              <Search size={20} />
+<div className="flex flex-col gap-6">
+          {/* Investigation controls */}
+        <section className="rounded-xl border border-[#253047] bg-[#111827]">
+          <div className="flex items-center gap-2.5 border-b border-[#253047] px-4 py-3.5">
+            <div className="rounded-lg bg-indigo-500/10 p-2 text-indigo-400">
+              <FileSearch size={17} />
+            </div>
+
+            <h2 className="text-sm font-semibold text-white">
+              Start an investigation
+            </h2>
+          </div>
+
+          <div className="space-y-4 p-4">
+            <div>
+              <label
+                htmlFor="investigation-dataset"
+                className="mb-1.5 block text-xs font-medium text-gray-300"
+              >
+                Select dataset
+              </label>
+
+              <div className="relative">
+                <Database
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                />
+
+                <select
+                  id="investigation-dataset"
+                  value={selectedDataset}
+                  onChange={(event) => {
+  setSelectedDataset(event.target.value)
+  setQuestion('')
+  setReport(null)
+  setError('')
+  setLimitationsExpanded(false)
+}}
+                  disabled={loadingDatasets || investigating}
+                  className="w-full appearance-none rounded-lg border border-[#253047] bg-[#0b0f19] py-2.5 pl-9 pr-8 text-sm text-gray-200 outline-none focus:border-indigo-500 disabled:opacity-50"
+                >
+                  {datasets.length === 0 && (
+                    <option value="">
+                      {loadingDatasets
+                        ? 'Loading datasets...'
+                        : 'No datasets available'}
+                    </option>
+                  )}
+
+                  {datasets.map((dataset) => (
+                    <option
+                      key={dataset.dataset_id}
+                      value={dataset.dataset_id}
+                    >
+                      {dataset.filename}
+                    </option>
+                  ))}
+                </select>
+
+                <ChevronDown
+                  size={14}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-500"
+                />
+              </div>
+
+              {selectedDatasetInfo && (
+                <p className="mt-1.5 text-xs text-gray-500">
+                  {selectedDatasetInfo.row_count.toLocaleString()} rows
+                  {' · '}
+                  {selectedDatasetInfo.column_count} columns
+                </p>
+              )}
             </div>
 
             <div>
-              <h2 className="font-semibold text-white">
-                Start an investigation
-              </h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Describe what you want DataPilot to investigate.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-5 p-6">
-          <div>
-            <label className="mb-2 block text-sm font-medium text-gray-300">
-              Select dataset
-            </label>
-
-            <div className="relative">
-              <Database
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
-              />
-
-              <select
-                value={selectedDataset}
-                onChange={(event) => {
-                  setSelectedDataset(event.target.value)
-                  setReport(null)
-                  setError('')
-                }}
-                disabled={loadingDatasets || investigating}
-                className="w-full appearance-none rounded-xl border border-[#253047] bg-[#0b0f19] py-3 pl-10 pr-10 text-sm text-gray-200 outline-none transition focus:border-indigo-500 disabled:opacity-50"
+              <label
+                htmlFor="investigation-objective"
+                className="mb-1.5 block text-xs font-medium text-gray-300"
               >
-                {datasets.length === 0 && (
-                  <option value="">
-                    {loadingDatasets
-                      ? 'Loading datasets...'
-                      : 'No datasets available'}
-                  </option>
-                )}
+                Investigation objective
+              </label>
 
-                {datasets.map((dataset) => (
-                  <option
-                    key={dataset.dataset_id}
-                    value={dataset.dataset_id}
-                  >
-                    {dataset.filename}
-                  </option>
-                ))}
-              </select>
-
-              <ChevronDown
-                size={16}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-500"
+              <textarea
+                id="investigation-objective"
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    (event.ctrlKey || event.metaKey)
+                  ) {
+                    event.preventDefault()
+                    handleInvestigate()
+                  }
+                }}
+                placeholder="Describe what you want DataPilot to investigate..."
+                rows={5}
+                disabled={investigating}
+                className="w-full resize-y rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-2.5 text-sm leading-5 text-gray-200 outline-none placeholder:text-gray-600 focus:border-indigo-500 disabled:opacity-50"
               />
-            </div>
 
-            {selectedDatasetInfo && (
-              <p className="mt-2 text-xs text-gray-500">
-                {selectedDatasetInfo.row_count.toLocaleString()} rows
-                {' · '}
-                {selectedDatasetInfo.column_count} columns
+              <p className="mt-1 text-[11px] text-gray-500">
+                Ctrl + Enter to run
               </p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-gray-300">
-              Investigation objective
-            </label>
-
-            <textarea
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  (event.ctrlKey || event.metaKey)
-                ) {
-                  event.preventDefault()
-                  handleInvestigate()
-                }
-              }}
-              placeholder="Example: Investigate the relationship between advertising expenditure and profit. Identify important patterns and supporting evidence."
-              rows={4}
-              disabled={investigating}
-              className="w-full resize-y rounded-xl border border-[#253047] bg-[#0b0f19] px-4 py-3 text-sm leading-6 text-gray-200 outline-none placeholder:text-gray-600 transition focus:border-indigo-500 disabled:opacity-50"
-            />
-
-            <p className="mt-2 text-xs text-gray-600">
-              Press Ctrl + Enter to start the investigation.
-            </p>
-          </div>
-
-          <div>
-            <p className="mb-3 text-xs font-medium uppercase tracking-wider text-gray-500">
-              Suggested investigation objectives
-            </p>
-
-            <div className="flex flex-wrap gap-2">
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  onClick={() => setQuestion(suggestion)}
-                  disabled={investigating}
-                  className="rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-2 text-left text-xs text-gray-400 transition hover:border-indigo-500/50 hover:text-indigo-300 disabled:opacity-50"
-                >
-                  {suggestion}
-                </button>
-              ))}
             </div>
-          </div>
 
-          <div className="flex flex-col gap-3 border-t border-[#253047] pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-gray-500">
-              DataPilot generates and executes validated read-only queries.
-            </p>
+           {selectedDataset && (
+  <div>
+    <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-gray-400">
+      <Lightbulb size={14} className="text-indigo-400" />
+      Suggested objectives
+    </p>
 
+    {loadingSuggestions ? (
+      <div className="flex items-center gap-2 rounded-lg border border-[#253047] bg-[#0b0f19] px-3 py-3 text-xs text-gray-400">
+        <LoaderCircle
+          size={14}
+          className="animate-spin text-indigo-400"
+        />
+        Generating dataset-specific objectives...
+      </div>
+    ) : (
+      <div className="space-y-1.5">
+        {suggestions.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            onClick={() => setQuestion(suggestion)}
+            disabled={investigating}
+            className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs leading-5 transition disabled:opacity-50 ${
+              question === suggestion
+                ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300'
+                : 'border-[#253047] bg-[#0b0f19] text-gray-400 hover:border-indigo-500/40 hover:text-indigo-300'
+            }`}
+          >
+            <span>{suggestion}</span>
+            <ChevronRight size={13} className="shrink-0" />
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+)}
             <button
+              type="button"
               onClick={handleInvestigate}
               disabled={
                 !selectedDataset ||
@@ -454,244 +576,276 @@ export default function Investigations() {
                 investigating ||
                 loadingDatasets
               }
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {investigating ? (
                 <>
-                  <LoaderCircle size={17} className="animate-spin" />
+                  <LoaderCircle size={16} className="animate-spin" />
                   Investigating...
                 </>
               ) : (
                 <>
-                  <Play size={16} />
+                  <Play size={15} />
                   Run Investigation
                 </>
               )}
             </button>
-          </div>
-        </div>
-      </section>
 
-      {/* Loading state */}
-      {investigating && (
-        <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-6">
-          <div className="flex items-center gap-3">
-            <LoaderCircle
-              size={21}
-              className="animate-spin text-indigo-400"
-            />
-            <div>
-              <p className="text-sm font-medium text-white">
-                Investigation in progress
-              </p>
-              <p className="mt-1 text-xs text-gray-400">
-                Planning analysis steps, executing validated queries,
-                and collecting evidence...
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Error state */}
-      {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4">
-          <AlertCircle size={18} className="mt-0.5 shrink-0 text-red-400" />
-          <div>
-            <p className="text-sm font-medium text-red-300">
-              Investigation error
+            <p className="text-[11px] leading-4 text-gray-500">
+              Uses validated read-only queries.
             </p>
-            <p className="mt-1 text-sm text-gray-400">{error}</p>
           </div>
-        </div>
-      )}
+        </section>
 
-      {/* Empty state */}
-      {!report && !investigating && !error && (
-        <div className="rounded-2xl border border-dashed border-[#253047] bg-[#111827]/50 px-6 py-14 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-400">
-            <FileSearch size={26} />
-          </div>
+        {/* Report workspace */}
+        <div className="min-w-0 space-y-4">
+          {investigating && (
+            <div className="flex items-start gap-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-5">
+              <LoaderCircle
+                size={20}
+                className="shrink-0 animate-spin text-indigo-400"
+              />
 
-          <h3 className="font-medium text-gray-200">
-            Your investigation workspace
-          </h3>
-
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
-            Choose a dataset and describe an objective. DataPilot will
-            break the question into analysis steps and assemble the
-            resulting evidence into a structured report.
-          </p>
-        </div>
-      )}
-
-      {/* Investigation report */}
-      {report && (
-        <section className="space-y-6">
-          {/* Report header */}
-          <div className="rounded-2xl border border-[#253047] bg-[#111827] p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-indigo-400">
-                  <FileSearch size={15} />
-                  Investigation report
-                </div>
+                <p className="text-sm font-medium text-white">
+                  Investigation in progress
+                </p>
 
-                <h2 className="text-xl font-semibold text-white">
-                  {report.investigation_title}
-                </h2>
-
-                {report.generated_at && (
-                  <p className="mt-2 flex items-center gap-2 text-xs text-gray-500">
-                    <Clock3 size={13} />
-                    Generated {new Date(report.generated_at).toLocaleString()}
-                  </p>
-                )}
+                <p className="mt-1 text-xs leading-5 text-gray-400">
+                  Planning analysis steps, executing validated queries,
+                  collecting evidence and interpreting findings...
+                </p>
               </div>
-
-              <StatusBadge status={report.status} />
             </div>
+          )}
 
-            <p className="mt-5 text-sm leading-7 text-gray-300">
-              {report.summary}
-            </p>
+          {error && (
+            <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4">
+              <AlertCircle
+                size={17}
+                className="mt-0.5 shrink-0 text-red-400"
+              />
 
-            {report.reason && (
-              <div className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-300">
-                {report.reason}
+              <div>
+                <p className="text-sm font-medium text-red-300">
+                  Investigation error
+                </p>
+                <p className="mt-1 text-xs text-gray-400">{error}</p>
               </div>
-            )}
-          </div>
-
-          {/* Execution metrics */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#253047] bg-[#111827] p-5">
-              <div className="mb-3 flex items-center gap-2 text-xs text-gray-500">
-                <CheckCircle2 size={15} className="text-emerald-400" />
-                Completed steps
-              </div>
-              <p className="text-2xl font-semibold text-white">
-                {report.steps_completed}
-              </p>
             </div>
+          )}
 
-            <div className="rounded-xl border border-[#253047] bg-[#111827] p-5">
-              <div className="mb-3 flex items-center gap-2 text-xs text-gray-500">
-                <XCircle size={15} className="text-red-400" />
-                Failed steps
+          {!report && !investigating && !error && (
+            <div className="flex min-h-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-[#253047] bg-[#111827]/40 px-5 py-10 text-center">
+              <div className="mb-3 rounded-xl bg-indigo-500/10 p-3 text-indigo-400">
+                <FileSearch size={23} />
               </div>
-              <p className="text-2xl font-semibold text-white">
-                {report.steps_failed}
-              </p>
-            </div>
 
-            <div className="rounded-xl border border-[#253047] bg-[#111827] p-5">
-              <div className="mb-3 flex items-center gap-2 text-xs text-gray-500">
-                <Clock3 size={15} className="text-amber-400" />
-                Not attempted
-              </div>
-              <p className="text-2xl font-semibold text-white">
-                {report.steps_not_attempted}
-              </p>
-            </div>
-          </div>
-
-          {/* Findings */}
-          <div>
-            <div className="mb-4 flex items-center gap-2">
-              <Lightbulb size={18} className="text-indigo-400" />
-              <h3 className="font-semibold text-white">
-                Investigation findings
+              <h3 className="text-sm font-medium text-gray-200">
+                Investigation workspace
               </h3>
-              <span className="text-xs text-gray-500">
-                ({report.findings.length})
-              </span>
+
+              <p className="mt-1.5 max-w-sm text-xs leading-5 text-gray-500">
+                Select a dataset and enter an objective to generate
+                an evidence-driven investigation report.
+              </p>
             </div>
+          )}
 
-            {report.findings.length > 0 ? (
-              <div className="space-y-3">
-                {report.findings.map((finding, index) => (
-                  <FindingCard
-                    key={finding.step_id}
-                    finding={finding}
-                    index={index}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-[#253047] bg-[#111827] p-5 text-sm text-gray-500">
-                No completed findings were generated.
-              </div>
-            )}
-          </div>
+          {report && (
+            <section className="space-y-4">
+              {/* Report header and executive summary */}
+              <div className="rounded-xl border border-[#253047] bg-[#111827] p-4 lg:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="mb-1 text-[10px] font-medium uppercase tracking-wider text-indigo-400">
+                      Investigation report
+                    </p>
 
-          {/* Incomplete steps */}
-          {report.incomplete_steps.length > 0 && (
-            <div>
-              <div className="mb-4 flex items-center gap-2">
-                <AlertTriangle size={18} className="text-amber-400" />
-                <h3 className="font-semibold text-white">
-                  Incomplete investigation steps
-                </h3>
-              </div>
+                    <h2 className="text-lg font-semibold text-white">
+                      {report.investigation_title}
+                    </h2>
 
-              <div className="space-y-3">
-                {report.incomplete_steps.map((step) => (
-                  <div
-                    key={step.step_id}
-                    className="rounded-xl border border-amber-500/15 bg-[#111827] p-4"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="text-xs text-gray-500">
-                          {step.step_id}
-                        </p>
-                        <p className="mt-1 text-sm text-gray-200">
-                          {step.objective}
-                        </p>
-                      </div>
-
-                      <span className="w-fit rounded-full bg-amber-500/10 px-3 py-1 text-xs text-amber-400">
-                        {step.status.replace('_', ' ')}
-                      </span>
-                    </div>
-
-                    {step.reason && (
-                      <p className="mt-3 border-t border-[#253047] pt-3 text-xs leading-6 text-gray-400">
-                        {step.reason}
+                    {report.generated_at && (
+                      <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-500">
+                        <Clock3 size={13} />
+                        {new Date(report.generated_at).toLocaleString()}
                       </p>
                     )}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
 
-          {/* Limitations */}
-          {report.limitations.length > 0 && (
-            <div className="rounded-xl border border-[#253047] bg-[#111827] p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <ShieldAlert size={17} className="text-amber-400" />
-                <h3 className="text-sm font-semibold text-white">
-                  Investigation limitations
+                  <StatusBadge status={report.status} />
+                </div>
+
+                {report.summary && (
+                  <p className="mt-3 text-sm leading-6 text-gray-400">
+                    {report.summary}
+                  </p>
+                )}
+
+                {report.reason && (
+                  <p className="mt-3 rounded-lg bg-amber-500/5 p-3 text-xs text-amber-300">
+                    {report.reason}
+                  </p>
+                )}
+
+                {report.executive_summary && (
+                  <div className="mt-4 border-t border-[#253047] pt-4">
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
+                      <Lightbulb size={16} className="text-indigo-400" />
+                      Executive summary
+                    </h3>
+
+                    <p className="text-sm leading-6 text-gray-300">
+                      {report.executive_summary}
+                    </p>
+                  </div>
+                )}
+
+                {report.interpretation_status === 'failed' && (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-500/5 p-3">
+                    <AlertTriangle
+                      size={15}
+                      className="shrink-0 text-amber-400"
+                    />
+
+                    <p className="text-xs leading-5 text-gray-400">
+                      AI interpretation unavailable. Completed query
+                      results remain available in the findings.
+                    </p>
+                  </div>
+                )}
+
+                {/* Compact execution metrics */}
+                <div className="mt-4 grid grid-cols-3 divide-x divide-[#253047] rounded-lg border border-[#253047] bg-[#0b0f19] py-2.5">
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="flex items-center gap-1.5 text-xs text-gray-400">
+                      <CheckCircle2 size={14} className="text-emerald-400" />
+                      Completed
+                    </span>
+                    <span className="text-lg font-semibold text-white">
+                      {report.steps_completed}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="flex items-center gap-1.5 text-xs text-gray-400">
+                      <XCircle size={14} className="text-red-400" />
+                      Failed
+                    </span>
+                    <span className="text-lg font-semibold text-white">
+                      {report.steps_failed}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="flex items-center gap-1.5 text-xs text-gray-400">
+                      <Clock3 size={14} className="text-amber-400" />
+                      Not attempted
+                    </span>
+                    <span className="text-lg font-semibold text-white">
+                      {report.steps_not_attempted}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Findings */}
+              <div>
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
+                  <Lightbulb size={16} className="text-indigo-400" />
+                  Investigation findings
+                  <span className="text-xs font-normal text-gray-500">
+                    ({report.findings.length})
+                  </span>
                 </h3>
+
+                {report.findings.length > 0 ? (
+                  <div className="space-y-2">
+                    {report.findings.map((finding, index) => (
+                      <FindingCard
+                        key={finding.step_id}
+                        finding={finding}
+                        index={index}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-[#253047] bg-[#111827] p-4 text-sm text-gray-500">
+                    No completed findings were generated.
+                  </div>
+                )}
               </div>
 
-              <ul className="space-y-2">
-                {report.limitations.map((limitation, index) => (
-                  <li
-                    key={index}
-                    className="flex gap-2 text-sm leading-6 text-gray-400"
+              {/* Incomplete steps */}
+              {report.incomplete_steps.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                    <AlertTriangle size={16} className="text-amber-400" />
+                    Incomplete steps
+                  </h3>
+
+                  {report.incomplete_steps.map((step) => (
+                    <div
+                      key={step.step_id}
+                      className="rounded-lg border border-amber-500/15 bg-[#111827] p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm text-gray-200">
+                          Step {step.step_id}: {step.objective}
+                        </p>
+
+                        <span className="text-xs text-amber-400">
+                          {step.status.replace('_', ' ')}
+                        </span>
+                      </div>
+
+                      {step.reason && (
+                        <p className="mt-2 text-xs leading-5 text-gray-400">
+                          {step.reason}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Report limitations */}
+              {report.limitations.length > 0 && (
+                <div className="rounded-xl border border-[#253047] bg-[#111827]">
+                  <button
+                    type="button"
+                    onClick={() => setLimitationsExpanded(!limitationsExpanded)}
+                    aria-expanded={limitationsExpanded}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm text-gray-300"
                   >
-                    <span className="text-gray-600">•</span>
-                    {limitation}
-                  </li>
-                ))}
-              </ul>
-            </div>
+                    <span className="flex items-center gap-2">
+                      <ShieldAlert size={16} className="text-amber-400" />
+                      Investigation limitations
+                      <span className="text-xs text-gray-500">
+                        ({report.limitations.length})
+                      </span>
+                    </span>
+
+                    <ChevronDown
+                      size={15}
+                      className={limitationsExpanded ? 'rotate-180' : ''}
+                    />
+                  </button>
+
+                  {limitationsExpanded && (
+                    <ul className="list-disc space-y-1.5 border-t border-[#253047] py-3 pl-9 pr-4 text-xs leading-5 text-gray-400">
+                      {report.limitations.map((limitation, index) => (
+                        <li key={index}>{limitation}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
           )}
-        </section>
-      )}
+        </div>
+      </div>
     </div>
   )
 }
