@@ -1,4 +1,3 @@
-
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.PROD
@@ -10,7 +9,14 @@ export interface AuthUser {
   username: string
   email: string
 }
-
+export interface AnalystVisualization {
+  type: 'bar' | 'line' | 'scatter' | 'histogram'
+  title: string
+  x_column: string
+  y_column: string | null
+  group_by: string | null
+  reason: string
+}
 export interface AuthResponse {
   access_token: string
   token_type: string
@@ -167,6 +173,7 @@ export interface AIAnalystUnanswerableResponse {
   generated_sql: null
   sql_explanation: null
   results: null
+  visualization: null
 }
 
 export interface AIAnalystAnswerableResponse {
@@ -178,25 +185,54 @@ export interface AIAnalystAnswerableResponse {
   sql_explanation: string
   answer: string | null
   key_insights: string[]
+  visualization: AnalystVisualization | null
   interpretation_status: 'completed' | 'failed'
   interpretation_error: string | null
   results: QueryResults
 }
 
 export type AIAnalystResponse =
-  | AIAnalystUnanswerableResponse
   | AIAnalystAnswerableResponse
-
+  | AIAnalystUnanswerableResponse
+export interface AIAnalystAnswerableResponse {
+  dataset_id: string
+  question: string
+  answerable: true
+  reason: null
+  generated_sql: string
+  sql_explanation: string
+  answer: string | null
+  key_insights: string[]
+  visualization: AnalystVisualization | null
+  interpretation_status: 'completed' | 'failed'
+  interpretation_error: string | null
+  results: QueryResults
+}
 export interface InvestigationFinding {
-  step_id: string
+  step_id: number
   objective: string
   sql: string | null
   explanation: string | null
   results: QueryResults | null
+
+  // AI-generated interpretation
+  title: string | null
+  interpretation: string | null
+  significance: string | null
+  limitations: string[]
+}
+export interface SuggestedQuestion {
+  label: string
+  question: string
 }
 
+export interface DatasetSuggestionsResponse {
+  dataset_id: string
+  analyst_questions: SuggestedQuestion[]
+  investigation_objectives: string[]
+}
 export interface IncompleteInvestigationStep {
-  step_id: string
+  step_id: number
   objective: string
   status: 'failed' | 'not_attempted'
   reason: string | null
@@ -204,17 +240,29 @@ export interface IncompleteInvestigationStep {
 
 export interface InvestigationReport {
   investigation_title: string
+
   status:
     | 'completed'
     | 'partially_completed'
     | 'failed'
     | 'unanswerable'
+
   summary: string
+
+  // AI-generated report summary
+  executive_summary: string | null
+  interpretation_status:
+    | 'completed'
+    | 'failed'
+    | 'not_attempted'
+
   steps_completed: number
   steps_failed: number
   steps_not_attempted: number
+
   findings: InvestigationFinding[]
   incomplete_steps: IncompleteInvestigationStep[]
+
   limitations: string[]
   reason: string | null
   generated_at: string | null
@@ -225,7 +273,6 @@ export interface InvestigationResponse {
   question: string
   investigation: InvestigationReport
 }
-
 
 export interface MissingValueIssue {
   column: string
@@ -441,6 +488,11 @@ export const api = {
   getDatasets: (limit = 100, offset = 0) =>
     request<{ limit: number; offset: number; datasets: Dataset[] }>(
       `/datasets?limit=${limit}&offset=${offset}`
+    ),
+      getDatasetSuggestions: (id: string) =>
+    request<DatasetSuggestionsResponse>(
+      `/datasets/${id}/suggestions`,
+      { method: 'POST' }
     ),
 generateAIInsights: (id: string) =>
   request<AIInsightsReport>(
