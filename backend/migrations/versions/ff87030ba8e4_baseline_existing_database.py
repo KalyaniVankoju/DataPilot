@@ -1,28 +1,34 @@
 """baseline existing database
 
 Revision ID: ff87030ba8e4
-Revises: 
-Create Date: 2026-12-22 21:39:06.506026
-
+Revises:
 """
+
 from typing import Sequence, Union
 
 from alembic import op
-import sqlalchemy as sa
+
+from app.models import Base
 
 
-# revision identifiers, used by Alembic.
-revision: str = 'ff87030ba8e4'
+revision: str = "ff87030ba8e4"
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
-    pass
+    Base.metadata.create_all(
+        bind=op.get_bind(),
+        tables=[
+            Base.metadata.tables["users"],
+            Base.metadata.tables["datasets"],
+            Base.metadata.tables["pending_email_verifications"],
+        ],
+        checkfirst=True,
+    )
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
+    # Do not drop existing user or dataset tables.
     pass
