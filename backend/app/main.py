@@ -34,13 +34,15 @@ from app.services.dataset_service import (
 
 from app.services.schema_context import build_schema_context
 
-from app.services.gemini_service import (
+from app.services.gemini_service import GeminiServiceError
+
+from app.services.groq_service import (
     generate_sql,
     correct_sql,
     interpret_results,
-    GeminiServiceError,
+    generate_dataset_suggestions,
+    GroqServiceError,
 )
-
 from app.services.sql_validator import (
     validate_sql,
     SQLCorrectionError,
@@ -71,7 +73,8 @@ logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
 
-
+# Temporary in-memory cache for AI-generated suggestions.
+suggestions_cache: dict[tuple[str, str], dict] = {}
 app = FastAPI(
     title="DataPilot",
     description="Autonomous AI Data Analyst",
@@ -249,7 +252,85 @@ def retrieve_dataset(
 # --------------------------------------------------
 # DATASET PREVIEW
 # --------------------------------------------------
+# --------------------------------------------------
+# AI-GENERATED DATASET SUGGESTIONS
+# --------------------------------------------------
 
+@app.post("/datasets/{dataset_id}/suggestions")
+def get_dataset_suggestions(
+    dataset_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # 1. Retrieve only the authenticated user's dataset.
+    dataset = fetch_dataset(
+        db=db,
+        dataset_id=dataset_id,
+        user_id=current_user.user_id,
+    )
+
+    if dataset is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found",
+        )
+
+    # 2. Check the cache.
+    cache_key = (
+        str(current_user.user_id),
+        str(dataset_id),
+    )
+
+    if cache_key in suggestions_cache:
+        return suggestions_cache[cache_key]
+
+    # 3. Build context from the dataset schema.
+    try:
+        schema_context = build_schema_context(dataset)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
+
+    # 4. Generate dataset-specific suggestions.
+    try:
+        result = generate_dataset_suggestions(
+            schema_context=schema_context,
+        )
+
+        response = {
+            "dataset_id": str(dataset.dataset_id),
+            **result.model_dump(),
+        }
+
+        # 5. Cache successful responses.
+        suggestions_cache[cache_key] = response
+
+        return response
+
+    except GroqServiceError as exc:
+        logger.warning(
+            "Dataset suggestions failed: HTTP %s - %s",
+            exc.status_code,
+            exc.message,
+        )
+
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        )
+
+    except Exception:
+        logger.exception(
+            "Dataset suggestion generation failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to generate dataset suggestions",
+        )
 @app.get("/datasets/{dataset_id}/preview")
 def get_dataset_preview(
     dataset_id: UUID,
@@ -370,7 +451,7 @@ def get_quality_recommendations(
             detail=str(exc),
         )
 
-    except GeminiServiceError as exc:
+    except GroqServiceError as exc:
         raise HTTPException(
             status_code=exc.status_code,
             detail=exc.message,
@@ -408,7 +489,13 @@ def delete_dataset_endpoint(
             status_code=404,
             detail="Dataset not found",
         )
-
+        suggestions_cache.pop(
+        (
+            str(current_user.user_id),
+            str(dataset_id),
+        ),
+        None,
+    )
     return {
         "message": "Dataset deleted successfully",
         "dataset_id": str(dataset_id),
@@ -418,7 +505,82 @@ def delete_dataset_endpoint(
 # --------------------------------------------------
 # AI DATA ANALYST
 # --------------------------------------------------
+def validate_visualization(
+    visualization,
+    results: dict,
+) -> dict | None:
+    if visualization is None:
+        return None
 
+    columns = results.get("columns", [])
+    rows = results.get("rows", [])
+
+    if not rows:
+        return None
+
+    chart = visualization.model_dump()
+
+    chart_type = chart["type"]
+    x_column = chart["x_column"]
+    y_column = chart.get("y_column")
+    group_by = chart.get("group_by")
+
+    # Validate X-axis.
+    if x_column not in columns:
+        return None
+
+    def is_numeric_column(column: str) -> bool:
+        values = [
+            row.get(column)
+            for row in rows
+            if row.get(column) is not None
+        ]
+
+        return bool(values) and all(
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            for value in values
+        )
+
+    # Histogram uses only one numeric column.
+    if chart_type == "histogram":
+        if not is_numeric_column(x_column):
+            return None
+
+        chart["y_column"] = None
+        chart["group_by"] = None
+
+        return chart
+
+    # Validate Y-axis.
+    if not y_column or y_column not in columns:
+        return None
+
+    if x_column == y_column:
+        return None
+
+    if not is_numeric_column(y_column):
+        return None
+
+    # Scatter charts require two numeric axes.
+    if chart_type == "scatter":
+        if not is_numeric_column(x_column):
+            return None
+
+    # Validate grouping column.
+    if group_by is not None:
+        if group_by not in columns:
+            return None
+
+        if group_by in (x_column, y_column):
+            return None
+
+        if chart_type not in ("bar", "line"):
+            return None
+
+    chart["group_by"] = group_by
+
+    return chart
 @app.post("/datasets/{dataset_id}/ask")
 def ask_dataset(
     dataset_id: UUID,
@@ -449,14 +611,14 @@ def ask_dataset(
             detail=str(exc),
         )
 
-    # 3. Generate SQL using Gemini.
+    # 3. Generate SQL using Groq.
     try:
         generated = generate_sql(
             question=request.question,
             schema_context=schema_context,
         )
 
-    except GeminiServiceError as exc:
+    except GroqServiceError as exc:
         logger.warning(
             "Gemini request failed: HTTP %s - %s",
             exc.status_code,
@@ -519,7 +681,7 @@ def ask_dataset(
                 validation_error=str(validation_exc),
             )
 
-        except GeminiServiceError as exc:
+        except GroqServiceError as exc:
             logger.warning(
                 "Gemini SQL correction failed: HTTP %s - %s",
                 exc.status_code,
@@ -589,7 +751,8 @@ def ask_dataset(
             detail="The generated SQL could not be executed",
         )
 
-    # 11. Interpret results using Gemini.
+    # 11. Interpret results using Groq.
+       # 11. Interpret results using Groq.
     interpretation = None
     interpretation_error = None
 
@@ -600,9 +763,9 @@ def ask_dataset(
             results=results,
         )
 
-    except GeminiServiceError as exc:
+    except GroqServiceError as exc:
         logger.warning(
-            "Gemini result interpretation failed: HTTP %s - %s",
+            "Groq result interpretation failed: HTTP %s - %s",
             exc.status_code,
             exc.message,
         )
@@ -618,7 +781,16 @@ def ask_dataset(
             "An unexpected error occurred during result interpretation"
         )
 
-    # 12. Return interpretation and actual SQL results.
+    # 12. Validate the AI-recommended visualization.
+    visualization = validate_visualization(
+        visualization=(
+            interpretation.visualization
+            if interpretation else None
+        ),
+        results=results,
+    )
+
+    # 13. Return interpretation and actual SQL results.
     return {
         "dataset_id": str(dataset.dataset_id),
         "question": request.question,
@@ -634,6 +806,7 @@ def ask_dataset(
             interpretation.key_insights
             if interpretation else []
         ),
+        "visualization": visualization,
         "interpretation_status": (
             "completed" if interpretation else "failed"
         ),
@@ -642,6 +815,10 @@ def ask_dataset(
     }
 
 
+# --------------------------------------------------
+# AUTONOMOUS INVESTIGATION
+# --------------------------------------------------
+        
 # --------------------------------------------------
 # AUTONOMOUS INVESTIGATION
 # --------------------------------------------------
@@ -683,7 +860,7 @@ def investigate_dataset(
             schema_context=schema_context,
         )
 
-    except GeminiServiceError as exc:
+    except GroqServiceError as exc:
         raise HTTPException(
             status_code=exc.status_code,
             detail=exc.message,
@@ -818,7 +995,7 @@ def get_dataset_insights(
     except HTTPException:
         raise
 
-    except GeminiServiceError as error:
+    except GroqServiceError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=error.message,
