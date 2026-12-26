@@ -670,21 +670,20 @@ def hash_reset_token(raw_token: str) -> str:
     "/forgot-password",
     response_model=MessageResponse,
 )
+
 def forgot_password(
     request: ForgotPasswordRequest,
     db: Session = Depends(get_db),
 ):
-    generic_message = MessageResponse(
-        message="If an account with that email exists, a password reset link has been sent."
-    )
-
     user = db.scalar(
         select(User).where(User.email == request.email)
     )
 
-    # Always return 200 to prevent email enumeration
     if user is None or not user.is_active:
-        return generic_message
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No account found with that email address.",
+        )
 
     frontend_url = os.getenv("FRONTEND_URL", "").rstrip("/")
     if not frontend_url:
@@ -736,8 +735,9 @@ def forgot_password(
             detail="Unable to send the reset email right now. Please try again later.",
         )
 
-    return generic_message
-
+    return MessageResponse(
+        message="Password reset link has been sent to your email."
+    )
 
 @router.post(
     "/reset-password",
