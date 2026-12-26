@@ -8,272 +8,193 @@
 
 ## Overview
 
-DataPilot is a full-stack AI data analyst designed to simplify the end-to-end data analysis workflow.
+DataPilot is an end-to-end AI data analytics platform designed to simplify the process of exploring, understanding, and interpreting datasets.
 
-Instead of manually writing SQL, generating visualizations, and examining datasets column by column, users can upload a CSV file, explore its structure, ask questions in natural language, and discover insights through an interactive workspace.
+Users can upload CSV files, assess data quality, generate visualizations, ask questions in natural language, and conduct multi-step AI-powered investigations without manually writing SQL.
 
-The platform combines traditional statistical analysis with LLM-powered reasoning using Google Gemini.
-
----
+The platform combines traditional data analytics with Large Language Models (LLMs), structured AI responses, and validated database queries.
 
 ## Core Features
 
 ### Dataset Management
-- CSV upload with support for datasets with or without headers.
-- File validation with a 50 MB upload limit.
-- Persistent dataset storage using PostgreSQL.
-- Dataset preview, search, retrieval, and deletion.
-- User-specific dataset management.
-
-### Automated Data Profiling
-- Row and column statistics.
-- Missing-value and duplicate-row detection.
-- Column data type identification.
-- Statistical summaries and semantic column classification.
-- Candidate key and relationship identification.
+- CSV dataset upload, preview, search, and deletion.
+- User-specific dataset storage and management.
+- Automated dataset profiling and column-level analysis.
+- Missing value detection and data quality assessment.
 
 ### AI Analyst
-- Ask questions about datasets using natural language.
-- Generate SQL queries using Google Gemini.
-- Validate generated SQL before execution.
-- Interpret query results in natural language.
-- Automatically attempt SQL correction when necessary.
-
-### Exploratory Data Analysis (EDA)
-- Interactive dataset exploration.
-- Numeric and categorical analysis.
-- Distribution analysis.
-- Correlation analysis.
-- Interactive charts and visualizations.
+- Ask questions about datasets in natural language.
+- Generate and execute validated PostgreSQL queries.
+- Interpret query results using Groq-powered LLMs.
+- Dataset-specific suggested questions.
+- View and copy generated SQL queries.
 
 ### AI Investigations
-- Multi-step dataset investigations.
-- AI-generated investigation plans.
-- Evidence collection through analytical queries.
-- Consolidated investigation reports.
+- Conduct multi-step investigations based on a user-defined objective.
+- Automatically plan analytical steps.
+- Execute validated queries and collect supporting evidence.
+- Generate structured investigation reports with findings, limitations, and interpretations.
+- Identify when an investigation cannot be fully completed.
 
-### Data Quality Analysis
-- Missing-value and duplicate detection.
-- Dataset quality assessment.
-- Identification of potential data issues.
-- AI-generated data quality recommendations.
+### Exploratory Data Analysis (EDA)
+- Automated statistical summaries.
+- Numerical and categorical analysis.
+- Distribution and correlation analysis.
+- Missing value and anomaly detection.
+- Interactive exploratory analysis workspace.
 
-### AI Insights and Reporting
-- Automated insight discovery.
-- Statistical validation of generated insights.
-- Data-driven recommendations.
-- Export insights in JSON and PDF formats.
+### Visual Explorer
+- Interactive bar charts, histograms, and scatter plots.
+- Recommended visualizations.
+- Custom chart creation using selected dataset columns.
 
-### Authentication
-- User registration and login.
-- Email OTP verification.
-- Authenticated access to datasets and analysis features.
-- User-specific data isolation.
+### AI Insights
+- AI-generated executive summaries.
+- Key findings and statistical observations.
+- Relationship, distribution, and anomaly insights.
+- Recommendations and analytical limitations.
+- PDF and Markdown report exports.
+
+### Authentication & Account Management
+- User registration with email OTP verification.
+- Username and password authentication.
+- Google Sign-In and account linking.
+- JWT-based authentication.
+- Forgot password and email-based password reset.
+- Account settings and management.
+- Transactional email delivery using Brevo.
 
 ---
 
-## Technology Stack
+## Tech Stack
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React, TypeScript, Vite |
-| Styling | Tailwind CSS, Lucide React |
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, SQLAlchemy |
+| Database | PostgreSQL, Neon |
+| AI & LLM | Groq API, GPT-OSS-120B |
+| Data Analysis | Pandas, NumPy |
 | Visualization | Recharts |
-| Backend | Python, FastAPI |
-| Data Processing | Pandas, NumPy |
-| Database | PostgreSQL, SQLAlchemy |
-| AI Integration | Google Gemini API |
 | SQL Processing | SQLGlot |
+| Authentication | JWT, Google OAuth |
+| Email Service | Brevo |
+| Data Validation | Pydantic |
 | Database Migrations | Alembic |
-| Report Export | jsPDF, JSON |
-| Email | Gmail API |
-| Testing | Pytest |
-| Deployment | Vercel, Render, Neon |
-
----
+| Deployment | Vercel, Render |
 
 ## System Architecture
 
-```text
-                  User
-                   |
-                   v
-          React + TypeScript
-          Interactive Workspace
-                   |
-                   v
-             FastAPI Backend
-                   |
-       +-----------+-----------+
-       |           |           |
-       v           v           v
-   Dataset      Analysis    AI Services
-  Management    Services    (Gemini)
-       |           |           |
-       +-----------+-----------+
-                   |
-                   v
-               PostgreSQL
+```mermaid
+flowchart TD
+    A[User] --> B[React + TypeScript Frontend]
+    B --> C[FastAPI Backend]
+    C --> D[Authentication & Account Management]
+    C --> E[Dataset Management]
+    C --> F[AI Analyst]
+    C --> G[AI Investigations]
+    C --> H[EDA & Visual Explorer]
+    C --> I[AI Insights]
+
+    D --> J[Google OAuth]
+    D --> K[Brevo Email Service]
+    E --> L[(PostgreSQL)]
+    H --> L
+
+    F --> M[Groq LLM]
+    G --> M
+    I --> M
+
+    F --> N[SQL Validation]
+    G --> N
+    N --> O[Read-Only Query Execution]
+    O --> L
 ```
 
-### Analysis Workflow
+## AI Analysis Workflow
 
 1. The user uploads a CSV dataset.
-2. The backend validates and processes the file.
-3. Dataset profiling and schema intelligence identify its structure.
-4. The dataset is stored in PostgreSQL.
-5. Users explore the dataset through EDA and quality analysis.
-6. Natural-language questions are processed using Gemini.
-7. Generated SQL is validated and executed in a read-only context.
-8. Results are interpreted and presented through the frontend.
-9. Users can generate investigations and export insights.
+2. DataPilot processes the dataset and stores it in PostgreSQL.
+3. Automated profiling identifies column types, statistics, and data quality issues.
+4. The user submits a natural-language question or investigation objective.
+5. The LLM generates SQL queries or a multi-step investigation plan.
+6. Generated queries are validated before execution.
+7. Query results are returned and interpreted by the AI model.
+8. DataPilot presents structured findings, visualizations, or analytical reports.
 
 ---
 
-## SQL Validation and Execution
+## SQL Query Validation
 
-DataPilot incorporates a controlled query execution pipeline for AI-generated SQL.
+DataPilot incorporates safeguards for AI-generated database queries:
 
-- SELECT-only query validation.
-- SQL parsing using SQLGlot.
-- Restricted SQL operations and functions.
-- Read-only database execution.
-- Query result limits.
-- Query execution timeouts.
-- SQL correction for invalid generated queries.
-
-This design helps constrain AI-generated queries before they interact with stored datasets.
-
----
+- Read-only SQL query execution.
+- PostgreSQL-compatible SQL validation using SQLGlot.
+- Query execution timeouts and result limits.
+- User-specific dataset access.
+- Validation of AI-generated structured responses.
 
 ## Project Structure
 
 ```text
 DataPilot/
-|
-|-- backend/
-|   |-- app/
-|   |   |-- routers/
-|   |   |-- repositories/
-|   |   |-- services/
-|   |   |-- main.py
-|   |   |-- database.py
-|   |   |-- models.py
-|   |   |-- schemas.py
-|   |   |-- auth.py
-|   |   |-- dependencies.py
-|   |
-|   |-- migrations/
-|   |-- test_*.py
-|
-|-- frontend/
-|   |-- public/
-|   |-- src/
-|   |   |-- assets/
-|   |   |-- components/
-|   |   |-- context/
-|   |   |-- layouts/
-|   |   |-- pages/
-|   |   |-- services/
-|   |   |-- App.tsx
-|   |   |-- main.tsx
-|   |
-|   |-- package.json
-|   |-- vite.config.ts
-|
-|-- alembic.ini
-|-- requirements.txt
-|-- README.md
+├── backend/
+│   ├── app/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   └── database/
+│   ├── alembic/
+│   ├── tests/
+│   └── requirements.txt
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── layouts/
+│   │   ├── context/
+│   │   └── services/
+│   └── package.json
+│
+└── README.md
 ```
 
----
-
-## Running Locally
+## Local Setup
 
 ### Prerequisites
 
 - Python
 - Node.js and npm
 - PostgreSQL
-- Google Gemini API access
-- Email service credentials for OTP verification
+- Groq API key
+- Google OAuth credentials
+- Brevo API key
 
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/KalyaniVankoju/DataPilot.git
 cd DataPilot
 ```
 
-### 2. Set Up the Backend
-
-Create and activate a Python virtual environment.
+### 2. Start the backend
 
 ```bash
-python -m venv .venv
+cd backend
+python -m venv venv
 ```
 
-Windows:
-
-```bash
-.venv\Scripts\activate
-```
-
-Linux/macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-Install the dependencies:
+Activate the virtual environment and install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3. Configure Environment Variables
+Configure the required environment variables in your local `.env` file, apply database migrations, and start the FastAPI server.
 
-Create a `.env` file inside the `backend` directory.
-
-Configure the PostgreSQL connection:
-
-```env
-DATABASE_URL=your_postgresql_connection_string
-```
-
-Also configure the required Gemini, authentication, and email service environment variables according to your local credentials.
-
-Never commit your `.env` file or API credentials to GitHub.
-
-### 4. Apply Database Migrations
-
-From the project root:
-
-```bash
-alembic upgrade head
-```
-
-### 5. Start the Backend
-
-```bash
-python -m uvicorn app.main:app --reload --app-dir backend
-```
-
-Backend URL:
-
-```text
-http://127.0.0.1:8000
-```
-
-FastAPI documentation:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-### 6. Start the Frontend
-
-Open another terminal from the project root.
+### 3. Start the frontend
 
 ```bash
 cd frontend
@@ -281,57 +202,35 @@ npm install
 npm run dev
 ```
 
-Open:
+Configure the frontend API base URL to point to the running backend.
 
-```text
-http://localhost:5173
-```
+### 4. Open the application
 
-Ensure the frontend API configuration points to the local backend.
-
----
-
-## Testing
-
-The backend includes automated tests covering major analytical and application workflows, including:
-
-- Dataset profiling
-- Data quality analysis
-- SQL validation
-- Natural-language querying
-- Exploratory data analysis
-- Investigation planning and execution
-- Evidence collection
-- Authentication
-
-Run the backend tests from the project root:
-
-```bash
-python -m pytest backend
-```
-
----
+- Frontend: `http://localhost:5173`
+- Backend API documentation: `http://localhost:8000/docs`
 
 ## Deployment
 
-| Component | Hosting Platform |
+| Component | Hosting |
 |---|---|
 | Frontend | Vercel |
 | Backend | Render |
-| PostgreSQL | Neon |
+| Database | Neon PostgreSQL |
+| AI Inference | Groq |
+| Transactional Emails | Brevo |
 
-**Live Application:**  
-https://data-pilot-opal.vercel.app/login
+**Live Application:** https://data-pilot-opal.vercel.app/login
 
----
+**Backend:** https://datapilot-8thf.onrender.com
 
 ## Future Improvements
 
-- Docker and Docker Compose containerization.
-- Additional dataset formats such as Excel and Parquet.
-- Advanced statistical analysis.
-- Automated data cleaning workflows.
-- Customizable analytical dashboards.
+- Support for Excel and additional data formats.
+- Interactive dashboard creation.
+- Multi-dataset analysis and cross-dataset investigations.
+- Scheduled analytical reports.
+- Dataset and report sharing.
+- Docker-based deployment.
 
 ---
 
@@ -339,11 +238,11 @@ https://data-pilot-opal.vercel.app/login
 
 **Kalyani Vankoju**
 
-Computer Science and Engineering  
-Full-Stack Development | Backend Engineering | AI and Data Science
+B.Tech — Computer Science and Engineering  
+Gokaraju Rangaraju Institute of Engineering and Technology (GRIET)
 
 [GitHub](https://github.com/KalyaniVankoju)
 
 ---
 
-*DataPilot brings data ingestion, statistical analysis, AI reasoning, and interactive visualization into a single analytical workspace.*
+*DataPilot — From raw data to intelligent decisions.*
