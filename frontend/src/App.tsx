@@ -13,7 +13,8 @@ import Insights from './pages/Insights'
 import DataQuality from './pages/DataQuality'
 import EDAWorkspace from './pages/EDAWorkspace'
 import EDA from './pages/EDA'
-
+import ResetPassword from './pages/ResetPassword'
+import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
 import Register from './pages/Register'
 
@@ -24,7 +25,8 @@ function App() {
         {/* Public routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-
+        <Route path="/reset-password" element={<ResetPassword />} />
+<Route path="/forgot-password" element={<ForgotPassword />} />
         {/* Protected application routes */}
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>

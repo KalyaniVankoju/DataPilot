@@ -2,7 +2,9 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta, timezone
-
+import hashlib
+import secrets
+from sqlalchemy import update
 from fastapi import APIRouter, Depends, HTTPException, status
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
@@ -13,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import create_access_token, hash_password, verify_password
 from app.dependencies import get_current_user, get_db
-from app.models import OAuthAccount, PendingEmailVerification, User
+from app.models import OAuthAccount, PendingEmailVerification, User,PasswordResetToken
 from app.schemas import (
     AuthResponse,
     GoogleOAuthRequest,
@@ -23,8 +25,14 @@ from app.schemas import (
     ResendVerificationRequest,
     UserResponse,
     VerifyEmailRequest,
+    ForgotPasswordRequest,
+    MessageResponse,
+    ResetPasswordRequest,
 )
-from app.services.email_service import send_verification_email
+from app.services.email_service import (
+    send_password_reset_email,
+    send_verification_email,
+)
 from app.services.otp_service import (
     OTP_EXPIRY_MINUTES,
     OTP_MAX_ATTEMPTS,
@@ -650,4 +658,131 @@ def get_me(
         user_id=str(current_user.user_id),
         username=current_user.username,
         email=current_user.email,
+    )
+RESET_TOKEN_EXPIRY_MINUTES = 30
+
+
+def hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+@router.post(
+    "/forgot-password",
+    response_model=MessageResponse,
+)
+def forgot_password(
+    request: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    generic_message = MessageResponse(
+        message="If an account with that email exists, a password reset link has been sent."
+    )
+
+    user = db.scalar(
+        select(User).where(User.email == request.email)
+    )
+
+    # Always return 200 to prevent email enumeration
+    if user is None or not user.is_active:
+        return generic_message
+
+    frontend_url = os.getenv("FRONTEND_URL", "").rstrip("/")
+    if not frontend_url:
+        logger.error("FRONTEND_URL is not configured")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset is currently unavailable.",
+        )
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hash_reset_token(raw_token)
+    now = datetime.now(timezone.utc)
+
+    try:
+        # Invalidate any previous unused reset tokens for this user
+        db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user.user_id,
+                PasswordResetToken.used.is_(False),
+            )
+            .values(used=True)
+        )
+
+        reset_token = PasswordResetToken(
+            user_id=user.user_id,
+            token_hash=token_hash,
+            expires_at=now + timedelta(minutes=RESET_TOKEN_EXPIRY_MINUTES),
+            used=False,
+        )
+        db.add(reset_token)
+        db.flush()
+
+        reset_url = f"{frontend_url}/reset-password?token={raw_token}"
+
+        send_password_reset_email(
+            email=user.email,
+            username=user.username,
+            reset_url=reset_url,
+        )
+
+        db.commit()
+
+    except Exception:
+        logger.exception("Failed to process password reset request")
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to send the reset email right now. Please try again later.",
+        )
+
+    return generic_message
+
+
+@router.post(
+    "/reset-password",
+    response_model=MessageResponse,
+)
+def reset_password(
+    request: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    token_hash = hash_reset_token(request.token)
+
+    reset_token = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == token_hash,
+            PasswordResetToken.used.is_(False),
+        )
+    )
+
+    if reset_token is None or reset_token.expires_at <= now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset link.",
+        )
+
+    user = db.get(User, reset_token.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset link.",
+        )
+
+    try:
+        user.hashed_password = hash_password(request.new_password)
+        reset_token.used = True
+        db.commit()
+
+    except Exception:
+        logger.exception("Failed to reset password")
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to reset password. Please try again.",
+        )
+
+    return MessageResponse(
+        message="Your password has been reset successfully. You can now log in."
     )

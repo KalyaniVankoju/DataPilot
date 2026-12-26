@@ -36,7 +36,11 @@ export default function Login() {
       await login(email, password)
       navigate('/', { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to log in. Try again.')
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to log in. Try again.'
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -72,6 +76,7 @@ export default function Login() {
       </div>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        {/* Email */}
         <div>
           <label
             htmlFor="email"
@@ -79,6 +84,7 @@ export default function Login() {
           >
             Email address
           </label>
+
           <div className="group relative">
             <Mail
               size={17}
@@ -97,6 +103,7 @@ export default function Login() {
           </div>
         </div>
 
+        {/* Password */}
         <div>
           <label
             htmlFor="password"
@@ -104,6 +111,7 @@ export default function Login() {
           >
             Password
           </label>
+
           <div className="group relative">
             <Lock
               size={17}
@@ -127,6 +135,15 @@ export default function Login() {
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
+          </div>
+
+          <div className="mt-2 text-right">
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-blue-400 transition-colors hover:text-blue-300"
+            >
+              Forgot password?
+            </Link>
           </div>
         </div>
 
@@ -193,7 +210,7 @@ export default function Login() {
         Don&apos;t have an account?{' '}
         <Link
           to="/register"
-          className="font-medium text-blue-400 transition-colors duration-150 hover:text-blue-300"
+          className="font-medium text-blue-400 transition-colors hover:text-blue-300"
         >
           Create account
         </Link>
