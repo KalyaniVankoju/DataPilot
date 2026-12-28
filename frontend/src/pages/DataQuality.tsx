@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -21,20 +20,20 @@ import {
   type DatasetDetails,
   type DatasetQualityResponse,
   type QualityRecommendation,
-type QualityRecommendationResponse,
+  type QualityRecommendationResponse,
 } from '../services/api'
 
 export default function DataQuality() {
   const { datasetId } = useParams<{ datasetId: string }>()
-const [dataset, setDataset] = useState<DatasetDetails | null>(null)
+  const [dataset, setDataset] = useState<DatasetDetails | null>(null)
   const [quality, setQuality] = useState<DatasetQualityResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-const [aiResult, setAiResult] =
-  useState<QualityRecommendationResponse | null>(null)
+  const [aiResult, setAiResult] =
+    useState<QualityRecommendationResponse | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
 
-const [aiLoading, setAiLoading] = useState(false)
-const [aiError, setAiError] = useState('')
   const loadQuality = async () => {
     if (!datasetId) {
       setError('Dataset ID is missing.')
@@ -63,28 +62,28 @@ const [aiError, setAiError] = useState('')
       setLoading(false)
     }
   }
+
   const generateRecommendations = async () => {
-  if (!datasetId) return
+    if (!datasetId) return
 
-  try {
-    setAiLoading(true)
-    setAiError('')
-    setAiResult(null)
+    try {
+      setAiLoading(true)
+      setAiError('')
+      setAiResult(null)
 
-    const result =
-      await api.generateQualityRecommendations(datasetId)
+      const result = await api.generateQualityRecommendations(datasetId)
 
-    setAiResult(result)
-  } catch (err) {
-    setAiError(
-      err instanceof Error
-        ? err.message
-        : 'Unable to generate AI recommendations.'
-    )
-  } finally {
-    setAiLoading(false)
+      setAiResult(result)
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate AI recommendations.'
+      )
+    } finally {
+      setAiLoading(false)
+    }
   }
-}
 
   useEffect(() => {
     loadQuality()
@@ -92,7 +91,7 @@ const [aiError, setAiError] = useState('')
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center p-6 lg:p-8">
         <div className="flex items-center gap-3 text-gray-400">
           <RefreshCw className="animate-spin" size={20} />
           Analyzing dataset quality...
@@ -103,23 +102,27 @@ const [aiError, setAiError] = useState('')
 
   if (error || !quality) {
     return (
-      <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-8">
-        <div className="flex items-center gap-3 text-red-400">
-          <AlertTriangle size={22} />
-          <h2 className="text-lg font-semibold">Unable to load quality report</h2>
+      <div className="mx-auto w-full max-w-7xl p-6 lg:p-8">
+        <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-8">
+          <div className="flex items-center gap-3 text-red-400">
+            <AlertTriangle size={22} />
+            <h2 className="text-lg font-semibold">
+              Unable to load quality report
+            </h2>
+          </div>
+
+          <p className="mt-3 text-sm text-gray-400">
+            {error || 'No quality report was returned.'}
+          </p>
+
+          <button
+            onClick={loadQuality}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+          >
+            <RefreshCw size={15} />
+            Try again
+          </button>
         </div>
-
-        <p className="mt-3 text-sm text-gray-400">
-          {error || 'No quality report was returned.'}
-        </p>
-
-        <button
-          onClick={loadQuality}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
-        >
-          <RefreshCw size={15} />
-          Try again
-        </button>
       </div>
     )
   }
@@ -167,7 +170,7 @@ const [aiError, setAiError] = useState('')
     overview.columns_with_outliers > 0
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="mx-auto w-full max-w-7xl space-y-8 p-6 pb-10 lg:p-8">
       <div>
         <Link
           to="/datasets"
@@ -181,9 +184,7 @@ const [aiError, setAiError] = useState('')
           <div>
             <div className="flex items-center gap-3">
               <ShieldCheck className="text-indigo-400" size={28} />
-              <h1 className="text-2xl font-bold text-white">
-                Data Quality
-              </h1>
+              <h1 className="text-2xl font-bold text-white">Data Quality</h1>
             </div>
 
             <p className="mt-2 text-sm text-gray-400">
@@ -235,9 +236,7 @@ const [aiError, setAiError] = useState('')
 
       <section>
         <div className="mb-4">
-          <h2 className="text-lg font-semibold text-white">
-            Quality Overview
-          </h2>
+          <h2 className="text-lg font-semibold text-white">Quality Overview</h2>
           <p className="mt-1 text-sm text-gray-400">
             Summary of the dataset structure and detected issues.
           </p>
@@ -268,9 +267,7 @@ const [aiError, setAiError] = useState('')
 
       {/* AI Quality Recommendations */}
       <section className="rounded-xl border border-indigo-500/20 bg-[#111827] p-5">
-
         <div className="flex flex-wrap items-center justify-between gap-4">
-
           <div className="flex items-center gap-3">
             <div className="rounded-lg bg-indigo-500/10 p-2">
               <Sparkles className="text-indigo-400" size={22} />
@@ -282,8 +279,8 @@ const [aiError, setAiError] = useState('')
               </h2>
 
               <p className="mt-1 text-sm text-gray-400">
-                Get intelligent explanations and actionable suggestions
-                based on detected quality issues.
+                Get intelligent explanations and actionable suggestions based on
+                detected quality issues.
               </p>
             </div>
           </div>
@@ -305,7 +302,6 @@ const [aiError, setAiError] = useState('')
                 ? 'Regenerate Recommendations'
                 : 'Generate AI Recommendations'}
           </button>
-
         </div>
 
         {aiLoading && (
@@ -316,7 +312,7 @@ const [aiError, setAiError] = useState('')
             />
 
             <p className="mt-3 text-sm text-gray-300">
-              Gemini is analyzing your quality findings...
+              Groq is analyzing your quality findings...
             </p>
 
             <p className="mt-1 text-xs text-gray-500">
@@ -332,15 +328,12 @@ const [aiError, setAiError] = useState('')
               Recommendation generation failed
             </div>
 
-            <p className="mt-2 text-sm text-gray-400">
-              {aiError}
-            </p>
+            <p className="mt-2 text-sm text-gray-400">{aiError}</p>
           </div>
         )}
 
         {aiResult && !aiLoading && (
           <div className="mt-6 space-y-5">
-
             <div className="rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-4">
               <div className="flex items-center gap-2">
                 <Sparkles size={17} className="text-indigo-400" />
@@ -363,19 +356,19 @@ const [aiError, setAiError] = useState('')
                 </span>
               </h3>
 
-              {aiResult.ai_quality_recommendations.recommendations.length === 0 ? (
+              {aiResult.ai_quality_recommendations.recommendations.length ===
+              0 ? (
                 <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-400">
                   No quality issues requiring recommendations were identified.
                 </div>
               ) : (
                 <div className="space-y-4">
-
                   {aiResult.ai_quality_recommendations.recommendations.map(
                     (item: QualityRecommendation, index: number) => {
-
                       const severityStyles = {
                         Low: 'border-blue-500/20 bg-blue-500/10 text-blue-400',
-                        Medium: 'border-amber-500/20 bg-amber-500/10 text-amber-400',
+                        Medium:
+                          'border-amber-500/20 bg-amber-500/10 text-amber-400',
                         High: 'border-red-500/20 bg-red-500/10 text-red-400',
                       }
 
@@ -384,9 +377,7 @@ const [aiError, setAiError] = useState('')
                           key={`${item.issue_type}-${item.column ?? 'dataset'}-${index}`}
                           className="rounded-xl border border-[#253047] bg-[#0b0f19] p-5"
                         >
-
                           <div className="flex flex-wrap items-center justify-between gap-3">
-
                             <div>
                               <h4 className="font-semibold text-white">
                                 {item.finding}
@@ -405,11 +396,9 @@ const [aiError, setAiError] = useState('')
                             >
                               {item.severity} Severity
                             </span>
-
                           </div>
 
                           <div className="mt-5 space-y-4">
-
                             <div>
                               <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                                 Explanation
@@ -463,25 +452,21 @@ const [aiError, setAiError] = useState('')
                                 </>
                               )}
                             </div>
-
                           </div>
                         </div>
                       )
                     }
                   )}
-
                 </div>
               )}
             </div>
 
             <p className="text-xs leading-5 text-gray-500">
-              AI-generated recommendations are advisory. Review findings
-              before making changes to your original dataset.
+              AI-generated recommendations are advisory. Review findings before
+              making changes to your original dataset.
             </p>
-
           </div>
         )}
-
       </section>
 
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -564,9 +549,7 @@ const [aiError, setAiError] = useState('')
                   key={item.column}
                   className="flex items-center justify-between rounded-lg border border-[#253047] bg-[#0b0f19] p-3"
                 >
-                  <span className="text-sm text-gray-200">
-                    {item.column}
-                  </span>
+                  <span className="text-sm text-gray-200">{item.column}</span>
                   <span className="text-xs text-gray-400">
                     {item.unique_values} unique value
                   </span>
@@ -632,10 +615,10 @@ const [aiError, setAiError] = useState('')
               Read-only quality analysis
             </h3>
             <p className="mt-1 text-sm leading-6 text-gray-400">
-              DataPilot reports potential quality issues without changing
-              your original dataset. Outliers are statistical candidates,
-              not necessarily incorrect values. Review findings before
-              deciding on data-cleaning actions.
+              DataPilot reports potential quality issues without changing your
+              original dataset. Outliers are statistical candidates, not
+              necessarily incorrect values. Review findings before deciding on
+              data-cleaning actions.
             </p>
           </div>
         </div>
