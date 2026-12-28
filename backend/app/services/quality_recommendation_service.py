@@ -8,7 +8,7 @@ from app.services.dataset_service import (
     analyze_dataset_quality,
 )
 
-from app.services.gemini_service import (
+from app.services.groq_service import (
     generate_quality_recommendations,
     QualityRecommendationReport,
 )
