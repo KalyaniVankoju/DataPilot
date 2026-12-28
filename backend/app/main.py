@@ -620,7 +620,7 @@ def ask_dataset(
 
     except GroqServiceError as exc:
         logger.warning(
-            "Gemini request failed: HTTP %s - %s",
+            "Groq request failed: HTTP %s - %s",
             exc.status_code,
             exc.message,
         )
@@ -632,7 +632,7 @@ def ask_dataset(
 
     except Exception:
         logger.exception(
-            "Unexpected Gemini SQL generation failure"
+            "Unexpected Groq SQL generation failure"
         )
 
         raise HTTPException(
@@ -683,7 +683,7 @@ def ask_dataset(
 
         except GroqServiceError as exc:
             logger.warning(
-                "Gemini SQL correction failed: HTTP %s - %s",
+                "Groq SQL correction failed: HTTP %s - %s",
                 exc.status_code,
                 exc.message,
             )
